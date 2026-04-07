@@ -77,7 +77,7 @@ const handleSubmit = async () => {
     // 1. Get Nonce
     const nonceRes = await LoginApi.getNonce()
     let nonce = ''
-    if (nonceRes.code === '0' && nonceRes.data?.nonce) {
+    if (nonceRes.code == '0' && nonceRes.data?.nonce) {
       nonce = nonceRes.data.nonce
     } else {
       throw new Error('获取安全令牌失败')
@@ -93,7 +93,7 @@ const handleSubmit = async () => {
       nonce: nonce
     })
 
-    if (res.code === '0') {
+    if (res.code == '0') {
       showMessage('密码修改成功，请重新登录', 'success')
       visible.value = false
       // Logout logic

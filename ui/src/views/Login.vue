@@ -202,8 +202,8 @@ onMounted(() => {
 
   loadRememberedAccount()
   getSystemInfo()
-  getNonce()
-  startCountdown()
+  //getNonce()
+  // startCountdown()
 })
 
 const loadRememberedAccount = () => {
@@ -222,7 +222,7 @@ const loadRememberedAccount = () => {
 const getSystemInfo = async () => {
   try {
     const res = await LoginApi.getSystemInfo()
-    if (res.code === '0' && res.data) {
+    if (res.code == '0' && res.data) {
       // 只更新版本号等信息，不更新系统标题
       const newConfigInfo = {
         ...ctxData.configInfo,
@@ -239,7 +239,7 @@ const getSystemInfo = async () => {
 const getNonce = async () => {
   try {
     const res = await LoginApi.getNonce()
-    if (res.code === '0' && res.data?.nonce) {
+    if (res.code == '0' && res.data?.nonce) {
       ctxData.nonce = res.data.nonce
     } else {
       console.warn('获取nonce失败，使用本地生成')
@@ -272,9 +272,9 @@ const handleLogin = async () => {
   ctxData.errorMessage = ''
 
   try {
-    if (!ctxData.nonce) {
-      await getNonce()
-    }
+    // if (!ctxData.nonce) {
+    //   await getNonce()
+    // }
 
     let passwordToSend = ''
     if (ctxData.loginMethod === 'ldap') {
@@ -296,7 +296,7 @@ const handleLogin = async () => {
 
     const res = await LoginApi.login(loginData)
 
-    if (res.code === '0') {
+    if (res.code == '0') {
       await handleLoginSuccess(res)
     } else {
       handleLoginFailure(res)
@@ -412,7 +412,7 @@ const processPermissions = (permissions) => {
 
 const handleLoginFailure = (res) => {
   ctxData.errorMessage = res.message || '登录失败，请检查用户名和密码'
-  getNonce()
+  // getNonce()
 }
 
 const handleLoginError = (error) => {
@@ -424,7 +424,7 @@ const handleLoginError = (error) => {
     ctxData.errorMessage = '登录异常，请稍后重试'
   }
 
-  getNonce()
+  // getNonce()
 }
 
 const handleForgotPassword = () => {

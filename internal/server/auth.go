@@ -248,7 +248,7 @@ type LoginRequest struct {
 	Data      struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
-		Nonce    string `json:"nonce"`
+		//Nonce    string `json:"nonce"`
 	} `json:"data"`
 }
 
@@ -309,10 +309,10 @@ func (s *Server) handleLogin(c *fiber.Ctx) error {
 		})
 	}
 
-	// 1. Verify Nonce
-	if !ValidateAndConsumeNonce(req.Data.Nonce) {
-		return c.JSON(fiber.Map{"code": "1", "msg": "加密已过期或无效，请刷新页面"})
-	}
+	//// 1. Verify Nonce
+	//if !ValidateAndConsumeNonce(req.Data.Nonce) {
+	//	return c.JSON(fiber.Map{"code": "1", "msg": "加密已过期或无效，请刷新页面"})
+	//}
 
 	var user *model.UserConfig
 	var found bool
@@ -341,7 +341,8 @@ func (s *Server) handleLogin(c *fiber.Ctx) error {
 		}
 
 		// 3. Verify Password
-		expected := sha256.Sum256([]byte(user.Password + req.Data.Nonce))
+		//expected := sha256.Sum256([]byte(user.Password + req.Data.Nonce))
+		expected := sha256.Sum256([]byte(user.Password))
 		expectedHex := hex.EncodeToString(expected[:])
 
 		if req.Data.Password != expectedHex {
@@ -377,7 +378,7 @@ func (s *Server) handleLogin(c *fiber.Ctx) error {
 		permissions = append(permissions, "admin")
 	}
 
-	return c.JSON(LoginResponse{
+	var res = c.JSON(LoginResponse{
 		Code: "0",
 		Msg:  "Success",
 		Data: struct {
@@ -390,6 +391,8 @@ func (s *Server) handleLogin(c *fiber.Ctx) error {
 			Permissions: permissions,
 		},
 	})
+
+	return res
 }
 
 func (s *Server) handleLogout(c *fiber.Ctx) error {
@@ -417,9 +420,9 @@ func (s *Server) handleChangePassword(c *fiber.Ctx) error {
 	}
 
 	// 1. Verify Nonce
-	if !ValidateAndConsumeNonce(req.Nonce) {
-		return c.JSON(fiber.Map{"code": "1", "msg": "加密已过期或无效，请刷新页面"})
-	}
+	//if !ValidateAndConsumeNonce(req.Nonce) {
+	//	return c.JSON(fiber.Map{"code": "1", "msg": "加密已过期或无效，请刷新页面"})
+	//}
 
 	// 2. Get User
 	user, found := s.sm.GetUser(username)

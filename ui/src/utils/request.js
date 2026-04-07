@@ -51,6 +51,10 @@ service.interceptors.response.use(
       if (response.data.code === 0) {
         return response.data.data
       }
+
+      if (response.data.code === '0') {
+        return response.data
+      }
       // If code is not 0, reject with error
       return Promise.reject(new Error(response.data.message || 'Unknown error'))
     }

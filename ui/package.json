@@ -11,7 +11,7 @@
   "dependencies": {
     "@arco-design/web-vue": "^2.57.0",
     "@mdi/font": "^7.0.0",
-    "axios": "^1.13.3",
+    "axios": "1.14.0",
     "crypto-js": "^4.2.0",
     "dompurify": "^3.3.1",
     "pinia": "^3.0.4",

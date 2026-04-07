@@ -12,6 +12,7 @@ import (
 )
 
 func init() {
+	log.Println("Initializing S7 Driver")
 	driver.RegisterDriver("s7", func() driver.Driver {
 		return NewS7Driver()
 	})
