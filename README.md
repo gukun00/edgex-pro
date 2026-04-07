@@ -1,12 +1,12 @@
 # Industrial Edge Gateway
-
 [中文文档](./README_CN.md)
 
 Industrial Edge Gateway is a lightweight industrial edge computing gateway designed to connect industrial field devices (Southbound) with cloud/upper-layer applications (Northbound) and provide local edge computing capabilities. The project uses Go for the backend and Vue 3 for the frontend management interface.
+This project is copy  from  https://github.com/anviod/edgex, and modify it to suit the needs of the project.
 
 <div align="center">
   <img src="./docs/img/dataFlow_w.svg" width="100%">
-</div
+</div>
 
 ## ✨ Key Features
 
