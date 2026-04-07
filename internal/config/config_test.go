@@ -229,5 +229,3 @@ func createEmptyFile(t *testing.T, dir, name string) {
 		t.Fatalf("Failed to create %s: %v", name, err)
 	}
 }
-
-

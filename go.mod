@@ -13,6 +13,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/gopcua/opcua v0.8.0
 	github.com/grandcat/zeroconf v1.0.0
+	github.com/mattn/go-sqlite3 v1.14.22
 	github.com/miekg/dns v1.1.72
 	github.com/simonvetter/modbus v1.6.4
 	github.com/stretchr/testify v1.10.0

@@ -18,7 +18,7 @@ func TestPruneOldest(t *testing.T) {
 	defer s.Close()
 
 	bucket := "test_bucket"
-	
+
 	// Insert 5 items
 	for i := 0; i < 5; i++ {
 		key := fmt.Sprintf("key_%d", i)

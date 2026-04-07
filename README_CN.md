@@ -4,6 +4,14 @@ Industrial Edge Gateway 是一个轻量级的工业边缘计算网关，旨在�
 
 此仓库来源于：https://github.com/anviod/edgex
 
+** 复制此仓库后续修改计划 **
+1. 使用sqllite 存储，存储配置信息
+2. 日志信息写文件，批量写入
+3. 边缘计算能力优化，支持表达式计算
+4. 性能测试和优化
+5. 协议拓展，支持104协议
+** 待完善 **
+
 <div align="center">
   <img src="./docs/img/dataMain_CN.svg" width="100%" />
 </div>
