@@ -4,11 +4,12 @@
 Industrial Edge Gateway is a lightweight industrial edge computing gateway designed to connect industrial field devices (Southbound) with cloud/upper-layer applications (Northbound) and provide local edge computing capabilities. The project uses Go for the backend and Vue 3 for the frontend management interface.
 This project is copy  from  https://github.com/anviod/edgex, and modify it to suit the needs of the project.
 ** Copy of this repository & subsequent modification plan **
-Use SQLite for storage and save configuration information
-Write logs to files with batch writing
-Optimize edge computing capabilities and support expression calculation
-Conduct performance testing and optimization
-Expand protocols to support IEC 60870-5-104 protocol
+1. Use SQLite for storage and save configuration information
+2. Write logs to files with batch writing
+3. Optimize edge computing capabilities and support expression calculation
+4. Conduct performance testing and optimization
+5. Expand protocols to support IEC 60870-5-104 protocol
+6. Add grouping management of for the collection channels, and  implement import/export functions.
 ** To be improved **
 
 <div align="center">
