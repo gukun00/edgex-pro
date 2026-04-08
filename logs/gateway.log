@@ -70136,3 +70136,283 @@
 2026-04-08T17:26:54.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:26:54.107+0800"}
 2026-04-08T17:26:56.533+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: i/o timeout"}
 2026-04-08T17:26:56.533+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.426s"}
+2026-04-08T17:27:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:27:04.107+0800"}
+2026-04-08T17:27:06.819+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:27:06.819+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.712s"}
+2026-04-08T17:27:24.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:27:24.108+0800"}
+2026-04-08T17:27:26.824+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:27:26.825+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.718s"}
+2026-04-08T17:27:44.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:27:44.108+0800"}
+2026-04-08T17:27:46.849+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:27:46.849+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.742s"}
+2026-04-08T17:28:04.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:28:04.108+0800"}
+2026-04-08T17:28:06.859+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:28:06.859+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.752s"}
+2026-04-08T17:28:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:28:24.107+0800"}
+2026-04-08T17:28:26.837+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:28:26.837+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.730s"}
+2026-04-08T17:28:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:28:44.107+0800"}
+2026-04-08T17:28:46.851+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:28:46.851+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.744s"}
+2026-04-08T17:29:04.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:29:04.108+0800"}
+2026-04-08T17:29:06.843+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:29:06.843+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.735s"}
+2026-04-08T17:29:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:29:24.107+0800"}
+2026-04-08T17:29:26.825+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:29:26.825+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.717s"}
+2026-04-08T17:29:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:29:44.107+0800"}
+2026-04-08T17:29:46.851+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:29:46.851+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.744s"}
+2026-04-08T17:30:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:30:14.107+0800"}
+2026-04-08T17:30:16.833+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:30:16.833+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.726s"}
+2026-04-08T17:30:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:30:44.107+0800"}
+2026-04-08T17:30:46.840+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:30:46.840+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.733s"}
+2026-04-08T17:31:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:31:14.107+0800"}
+2026-04-08T17:31:16.835+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:31:16.835+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.728s"}
+2026-04-08T17:31:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:31:44.107+0800"}
+2026-04-08T17:31:46.832+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:31:46.832+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.725s"}
+2026-04-08T17:32:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:32:14.107+0800"}
+2026-04-08T17:32:16.811+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:32:16.811+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.704s"}
+2026-04-08T17:32:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:32:44.107+0800"}
+2026-04-08T17:32:46.848+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:32:46.848+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.741s"}
+2026-04-08T17:33:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:33:14.107+0800"}
+2026-04-08T17:33:16.838+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:33:16.838+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.731s"}
+2026-04-08T17:33:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:33:44.107+0800"}
+2026-04-08T17:33:46.826+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:33:46.826+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.719s"}
+2026-04-08T17:34:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:34:14.107+0800"}
+2026-04-08T17:34:16.843+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:34:16.843+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.735s"}
+2026-04-08T17:34:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:34:44.107+0800"}
+2026-04-08T17:34:46.856+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:34:46.857+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.750s"}
+2026-04-08T17:35:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:35:24.107+0800"}
+2026-04-08T17:35:26.843+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:35:26.843+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.736s"}
+2026-04-08T17:36:04.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:36:04.108+0800"}
+2026-04-08T17:36:06.855+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:36:06.855+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.747s"}
+2026-04-08T17:36:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:36:44.107+0800"}
+2026-04-08T17:36:46.856+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:36:46.856+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.749s"}
+2026-04-08T17:37:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:37:24.107+0800"}
+2026-04-08T17:37:26.818+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:37:26.819+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.712s"}
+2026-04-08T17:38:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:38:04.107+0800"}
+2026-04-08T17:38:06.825+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:38:06.826+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.719s"}
+2026-04-08T17:38:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:38:44.107+0800"}
+2026-04-08T17:38:46.840+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:38:46.840+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.733s"}
+2026-04-08T17:39:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:39:24.107+0800"}
+2026-04-08T17:39:26.837+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:39:26.837+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.729s"}
+2026-04-08T17:40:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:40:04.107+0800"}
+2026-04-08T17:40:06.806+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:40:06.806+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.699s"}
+2026-04-08T17:40:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:40:44.107+0800"}
+2026-04-08T17:40:46.841+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:40:46.841+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.733s"}
+2026-04-08T17:41:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:41:24.107+0800"}
+2026-04-08T17:41:26.836+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:41:26.836+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.729s"}
+2026-04-08T17:42:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:42:14.107+0800"}
+2026-04-08T17:42:16.841+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:42:16.841+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.734s"}
+2026-04-08T17:43:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:43:04.107+0800"}
+2026-04-08T17:43:06.824+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:43:06.824+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.717s"}
+2026-04-08T17:43:54.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:43:54.107+0800"}
+2026-04-08T17:43:56.815+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:43:56.815+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.708s"}
+2026-04-08T17:44:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:44:44.107+0800"}
+2026-04-08T17:44:46.837+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:44:46.837+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.730s"}
+2026-04-08T17:45:34.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:45:34.107+0800"}
+2026-04-08T17:45:36.839+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:45:36.839+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.732s"}
+2026-04-08T17:46:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:46:24.107+0800"}
+2026-04-08T17:46:26.814+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:46:26.814+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.707s"}
+2026-04-08T17:47:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:47:14.107+0800"}
+2026-04-08T17:47:16.857+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:47:16.857+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.750s"}
+2026-04-08T17:48:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:48:04.107+0800"}
+2026-04-08T17:48:06.834+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:48:06.834+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.727s"}
+2026-04-08T17:48:54.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:48:54.107+0800"}
+2026-04-08T17:48:56.841+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:48:56.841+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.733s"}
+2026-04-08T17:49:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:49:44.107+0800"}
+2026-04-08T17:49:46.840+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:49:46.840+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.733s"}
+2026-04-08T17:50:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:50:44.107+0800"}
+2026-04-08T17:50:46.853+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:50:46.854+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.747s"}
+2026-04-08T17:51:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:51:44.107+0800"}
+2026-04-08T17:51:46.839+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:51:46.839+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.732s"}
+2026-04-08T17:52:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:52:44.107+0800"}
+2026-04-08T17:52:46.825+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:52:46.825+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.717s"}
+2026-04-08T17:53:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:53:44.107+0800"}
+2026-04-08T17:53:46.849+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:53:46.849+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.742s"}
+2026-04-08T17:54:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:54:44.107+0800"}
+2026-04-08T17:54:46.844+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:54:46.844+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.737s"}
+2026-04-08T17:55:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:55:44.107+0800"}
+2026-04-08T17:55:46.837+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:55:46.838+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.731s"}
+2026-04-08T17:56:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:56:44.107+0800"}
+2026-04-08T17:56:46.839+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:56:46.839+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.732s"}
+2026-04-08T17:57:44.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:57:44.108+0800"}
+2026-04-08T17:57:46.826+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:57:46.826+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.719s"}
+2026-04-08T17:58:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:58:44.107+0800"}
+2026-04-08T17:58:46.846+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:58:46.846+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.738s"}
+2026-04-08T17:59:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T17:59:44.107+0800"}
+2026-04-08T17:59:46.825+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T17:59:46.825+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.717s"}
+2026-04-08T18:00:54.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:00:54.107+0800"}
+2026-04-08T18:00:56.846+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:00:56.846+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.739s"}
+2026-04-08T18:02:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:02:04.107+0800"}
+2026-04-08T18:02:06.806+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:02:06.807+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.700s"}
+2026-04-08T18:03:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:03:14.107+0800"}
+2026-04-08T18:03:16.831+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:03:16.831+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.723s"}
+2026-04-08T18:04:24.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:04:24.108+0800"}
+2026-04-08T18:04:26.840+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:04:26.840+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.733s"}
+2026-04-08T18:05:34.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:05:34.107+0800"}
+2026-04-08T18:05:36.856+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:05:36.856+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.749s"}
+2026-04-08T18:06:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:06:44.107+0800"}
+2026-04-08T18:06:46.841+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:06:46.841+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.733s"}
+2026-04-08T18:07:54.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:07:54.107+0800"}
+2026-04-08T18:07:56.824+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:07:56.824+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.717s"}
+2026-04-08T18:09:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:09:04.107+0800"}
+2026-04-08T18:09:06.867+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:09:06.868+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.761s"}
+2026-04-08T18:10:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:10:14.107+0800"}
+2026-04-08T18:10:16.827+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:10:16.827+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.720s"}
+2026-04-08T18:11:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:11:24.107+0800"}
+2026-04-08T18:11:26.833+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:11:26.833+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.725s"}
+2026-04-08T18:12:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:12:44.107+0800"}
+2026-04-08T18:12:46.827+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:12:46.827+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.720s"}
+2026-04-08T18:14:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:14:04.107+0800"}
+2026-04-08T18:14:06.834+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:14:06.834+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.726s"}
+2026-04-08T18:15:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:15:24.107+0800"}
+2026-04-08T18:15:26.833+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:15:26.833+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.725s"}
+2026-04-08T18:16:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:16:44.107+0800"}
+2026-04-08T18:16:46.858+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:16:46.858+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.751s"}
+2026-04-08T18:18:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:18:04.107+0800"}
+2026-04-08T18:18:06.833+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:18:06.833+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.726s"}
+2026-04-08T18:19:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:19:24.107+0800"}
+2026-04-08T18:19:26.856+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:19:26.856+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.749s"}
+2026-04-08T18:20:44.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:20:44.108+0800"}
+2026-04-08T18:20:46.847+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:20:46.847+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.740s"}
+2026-04-08T18:22:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:22:04.107+0800"}
+2026-04-08T18:22:06.854+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:22:06.854+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.747s"}
+2026-04-08T18:23:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:23:24.107+0800"}
+2026-04-08T18:23:26.828+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:23:26.828+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.721s"}
+2026-04-08T18:24:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:24:44.107+0800"}
+2026-04-08T18:24:46.859+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:24:46.859+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.752s"}
+2026-04-08T18:26:14.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:26:14.108+0800"}
+2026-04-08T18:26:16.846+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:26:16.846+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.739s"}
+2026-04-08T18:27:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:27:44.107+0800"}
+2026-04-08T18:27:46.873+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:27:46.873+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.766s"}
+2026-04-08T18:29:14.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:29:14.108+0800"}
+2026-04-08T18:29:16.830+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:29:16.830+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.722s"}
+2026-04-08T18:30:44.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:30:44.108+0800"}
+2026-04-08T18:30:46.840+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:30:46.840+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.733s"}
+2026-04-08T18:32:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:32:14.107+0800"}
+2026-04-08T18:32:16.827+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:32:16.827+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.720s"}
+2026-04-08T18:33:44.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:33:44.108+0800"}
+2026-04-08T18:33:46.821+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:33:46.821+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.714s"}
+2026-04-08T18:35:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:35:14.107+0800"}
+2026-04-08T18:35:16.843+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:35:16.843+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.736s"}
+2026-04-08T18:36:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:36:44.107+0800"}
+2026-04-08T18:36:46.865+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:36:46.865+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.758s"}
+2026-04-08T18:38:14.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:38:14.107+0800"}
+2026-04-08T18:38:16.829+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:38:16.829+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.722s"}
+2026-04-08T18:39:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:39:44.107+0800"}
+2026-04-08T18:39:46.847+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:39:46.847+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.740s"}
+2026-04-08T18:41:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:41:24.107+0800"}
+2026-04-08T18:41:26.866+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:41:26.866+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.758s"}
+2026-04-08T18:43:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:43:04.107+0800"}
+2026-04-08T18:43:06.822+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:43:06.822+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.714s"}
+2026-04-08T18:44:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:44:44.107+0800"}
+2026-04-08T18:44:46.848+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:44:46.848+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.741s"}
+2026-04-08T18:46:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:46:24.107+0800"}
+2026-04-08T18:46:26.822+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:46:26.822+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.715s"}
+2026-04-08T18:48:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:48:04.107+0800"}
+2026-04-08T18:48:06.823+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:48:06.823+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.716s"}
+2026-04-08T18:49:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:49:44.107+0800"}
+2026-04-08T18:49:46.821+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:49:46.821+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.714s"}
+2026-04-08T18:51:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:51:24.107+0800"}
+2026-04-08T18:51:26.864+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:51:26.864+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.757s"}
+2026-04-08T18:53:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:53:04.107+0800"}
+2026-04-08T18:53:06.844+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:53:06.844+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.737s"}
+2026-04-08T18:54:44.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:54:44.107+0800"}
+2026-04-08T18:54:46.837+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:54:46.838+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.731s"}
+2026-04-08T18:56:24.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:56:24.107+0800"}
+2026-04-08T18:56:26.836+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:56:26.836+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.728s"}
+2026-04-08T18:58:14.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T18:58:14.108+0800"}
+2026-04-08T18:58:16.844+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T18:58:16.844+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.737s"}
+2026-04-08T19:00:04.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T19:00:04.107+0800"}
+2026-04-08T19:00:06.847+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T19:00:06.847+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.739s"}
+2026-04-08T19:01:54.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T19:01:54.107+0800"}
+2026-04-08T19:01:56.830+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T19:01:56.830+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.723s"}
+2026-04-08T19:03:44.108+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T19:03:44.107+0800"}
+2026-04-08T19:03:46.855+0800	error	core/channel_manager.go:1127	Error reading batch from device	{"device": "LAPTOP-5E3D21EG", "channel": "OPCUA-10", "error": "client not connected: lookup LAPTOP-5E3D21EG: no such host"}
+2026-04-08T19:03:46.855+0800	info	core/channel_manager.go:1043	Device collection cycle finished	{"device": "LAPTOP-5E3D21EG", "point_count": 8, "duration": "2.747s"}
+2026-04-08T19:05:34.107+0800	info	core/channel_manager.go:1050	PollStart	{"device": "LAPTOP-5E3D21EG", "ts": "2026-04-08T19:05:34.107+0800"}
