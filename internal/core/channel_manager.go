@@ -4,7 +4,9 @@ import (
 	"context"
 	drv "edge-gateway/internal/driver"
 	"edge-gateway/internal/model"
+	"edge-gateway/internal/sqlite"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -42,6 +44,7 @@ type ChannelManager struct {
 	deviceAdapterManager *DeviceAdapterManager
 	protocolRegistry     *ProtocolAdapterRegistry
 	collectionScheduler  *CollectionScheduler
+	channelService       *sqlite.ChannelService
 	mu                   sync.RWMutex
 	ctx                  context.Context
 	cancel               context.CancelFunc
@@ -55,6 +58,11 @@ func NewChannelManager(pipeline *DataPipeline, saveFunc func([]model.Channel) er
 	protocolRegistry := NewProtocolAdapterRegistry()
 	collectionScheduler := NewCollectionScheduler(deviceAdapterManager, protocolRegistry)
 
+	channelService, err := sqlite.NewChannelService()
+	if err != nil {
+		log.Printf("警告: 初始化 SQLite 服务失败: %v，将使用内存存储", err)
+	}
+
 	cm := &ChannelManager{
 		channels:             make(map[string]*model.Channel),
 		drivers:              make(map[string]drv.Driver),
@@ -64,6 +72,7 @@ func NewChannelManager(pipeline *DataPipeline, saveFunc func([]model.Channel) er
 		deviceAdapterManager: deviceAdapterManager,
 		protocolRegistry:     protocolRegistry,
 		collectionScheduler:  collectionScheduler,
+		channelService:       channelService,
 		ctx:                  ctx,
 		cancel:               cancel,
 		saveFunc:             saveFunc,
@@ -376,9 +385,30 @@ func (cm *ChannelManager) StopChannel(channelID string) error {
 func (cm *ChannelManager) GetChannels() []model.Channel {
 	cm.mu.RLock()
 	defer cm.mu.RUnlock()
-	channels := make([]model.Channel, 0, len(cm.channels))
-	for _, ch := range cm.channels {
+	// 从sqlite中获取通道信息
+	// 初始化服务
+
+	var channels []*model.Channel
+	var err error
+
+	if cm.channelService != nil {
+		channels, err = cm.channelService.GetAllChannelsWithDevices(cm.ctx)
+		if err != nil {
+			zap.L().Error("从 SQLite 获取通道列表失败", zap.Error(err))
+		}
+	}
+
+	if channels == nil || len(channels) == 0 {
+		channels = make([]*model.Channel, 0, len(cm.channels))
+		for _, ch := range cm.channels {
+			channels = append(channels, ch)
+		}
+	}
+
+	result := make([]model.Channel, 0, len(channels))
+	for _, ch := range channels {
 		c := *ch
+
 		if node := cm.stateManager.GetNode(c.ID); node != nil {
 			c.NodeRuntime = &model.NodeRuntime{
 				FailCount:     node.Runtime.FailCount,
@@ -388,16 +418,58 @@ func (cm *ChannelManager) GetChannels() []model.Channel {
 				State:         int(node.Runtime.State),
 			}
 		}
-		// Also update Device Runtime
+
 		for i := range c.Devices {
 			if node := cm.stateManager.GetNode(c.Devices[i].ID); node != nil {
 				c.Devices[i].State = int(node.Runtime.State)
+				c.Devices[i].NodeRuntime = &model.NodeRuntime{
+					FailCount:     node.Runtime.FailCount,
+					SuccessCount:  node.Runtime.SuccessCount,
+					LastFailTime:  node.Runtime.LastFailTime,
+					NextRetryTime: node.Runtime.NextRetryTime,
+					State:         int(node.Runtime.State),
+				}
+			}
+			if mc := model.GetGlobalMetricsCollector(); mc != nil {
+				metrics := mc.GetDeviceMetrics(c.Devices[i].ID)
+				c.Devices[i].QualityScore = metrics.HealthScore
 			}
 		}
 
-		channels = append(channels, c)
+		result = append(result, c)
 	}
-	return channels
+
+	return result
+
+	//// 获取所有通道（含设备）
+	//ctx := context.Background()
+	//channels, err := channelService.GetAllChannelsWithDevices(ctx)
+	//if err != nil {
+	//	log.Printf("获取通道列表失败: %v", err)
+	//}
+	//
+	//channels := make([]model.Channel, 0, len(cm.channels))
+	//for _, ch := range cm.channels {
+	//	c := *ch
+	//	if node := cm.stateManager.GetNode(c.ID); node != nil {
+	//		c.NodeRuntime = &model.NodeRuntime{
+	//			FailCount:     node.Runtime.FailCount,
+	//			SuccessCount:  node.Runtime.SuccessCount,
+	//			LastFailTime:  node.Runtime.LastFailTime,
+	//			NextRetryTime: node.Runtime.NextRetryTime,
+	//			State:         int(node.Runtime.State),
+	//		}
+	//	}
+	//	// Also update Device Runtime
+	//	for i := range c.Devices {
+	//		if node := cm.stateManager.GetNode(c.Devices[i].ID); node != nil {
+	//			c.Devices[i].State = int(node.Runtime.State)
+	//		}
+	//	}
+	//
+	//	channels = append(channels, c)
+	//}
+	//return channels
 }
 
 // GetStateManager 获取状态管理器
@@ -438,13 +510,42 @@ func (cm *ChannelManager) GetAllPoints() []map[string]any {
 
 // GetChannel 获取指定通道
 func (cm *ChannelManager) GetChannel(channelID string) *model.Channel {
-	cm.mu.RLock()
-	defer cm.mu.RUnlock()
+	var channel *model.Channel
+	var err error
 
-	if ch, ok := cm.channels[channelID]; ok {
-		c := *ch
-		if node := cm.stateManager.GetNode(c.ID); node != nil {
-			c.NodeRuntime = &model.NodeRuntime{
+	if cm.channelService != nil {
+		channel, err = cm.channelService.GetChannelWithDevices(cm.ctx, channelID)
+		if err != nil {
+			zap.L().Warn("从 SQLite 获取通道失败", zap.String("channel_id", channelID), zap.Error(err))
+		}
+	}
+
+	if channel == nil {
+		cm.mu.RLock()
+		defer cm.mu.RUnlock()
+
+		if ch, ok := cm.channels[channelID]; ok {
+			chCopy := *ch
+			channel = &chCopy
+		} else {
+			return nil
+		}
+	}
+
+	if node := cm.stateManager.GetNode(channel.ID); node != nil {
+		channel.NodeRuntime = &model.NodeRuntime{
+			FailCount:     node.Runtime.FailCount,
+			SuccessCount:  node.Runtime.SuccessCount,
+			LastFailTime:  node.Runtime.LastFailTime,
+			NextRetryTime: node.Runtime.NextRetryTime,
+			State:         int(node.Runtime.State),
+		}
+	}
+
+	for i := range channel.Devices {
+		if node := cm.stateManager.GetNode(channel.Devices[i].ID); node != nil {
+			channel.Devices[i].State = int(node.Runtime.State)
+			channel.Devices[i].NodeRuntime = &model.NodeRuntime{
 				FailCount:     node.Runtime.FailCount,
 				SuccessCount:  node.Runtime.SuccessCount,
 				LastFailTime:  node.Runtime.LastFailTime,
@@ -452,40 +553,106 @@ func (cm *ChannelManager) GetChannel(channelID string) *model.Channel {
 				State:         int(node.Runtime.State),
 			}
 		}
-		return &c
+		if mc := model.GetGlobalMetricsCollector(); mc != nil {
+			metrics := mc.GetDeviceMetrics(channel.Devices[i].ID)
+			channel.Devices[i].QualityScore = metrics.HealthScore
+		}
 	}
-	return nil
+
+	return channel
+	//cm.mu.RLock()
+	//defer cm.mu.RUnlock()
+	//if ch, ok := cm.channels[channelID]; ok {
+	//	c := *ch
+	//	if node := cm.stateManager.GetNode(c.ID); node != nil {
+	//		c.NodeRuntime = &model.NodeRuntime{
+	//			FailCount:     node.Runtime.FailCount,
+	//			SuccessCount:  node.Runtime.SuccessCount,
+	//			LastFailTime:  node.Runtime.LastFailTime,
+	//			NextRetryTime: node.Runtime.NextRetryTime,
+	//			State:         int(node.Runtime.State),
+	//		}
+	//	}
+	//	return &c
+	//}
+	//return nil
 }
 
 // GetChannelDevices 获取指定通道的所有设备
 func (cm *ChannelManager) GetChannelDevices(channelID string) []model.Device {
-	cm.mu.RLock()
-	defer cm.mu.RUnlock()
+	var devices []*model.Device
+	var err error
 
-	if ch, ok := cm.channels[channelID]; ok {
-		// Return a copy with state populated
-		devices := make([]model.Device, len(ch.Devices))
-		for i, dev := range ch.Devices {
-			devices[i] = dev
-			// Populate state
-			if node := cm.stateManager.GetNode(dev.ID); node != nil {
-				devices[i].State = int(node.Runtime.State)
-				devices[i].NodeRuntime = &model.NodeRuntime{
-					FailCount:     node.Runtime.FailCount,
-					SuccessCount:  node.Runtime.SuccessCount,
-					LastFailTime:  node.Runtime.LastFailTime,
-					NextRetryTime: node.Runtime.NextRetryTime,
-					State:         int(node.Runtime.State),
-				}
+	if cm.channelService != nil {
+		devices, err = cm.channelService.GetDevicesByChannelID(cm.ctx, channelID)
+		if err != nil {
+			zap.L().Warn("从 SQLite 获取设备列表失败", zap.String("channel_id", channelID), zap.Error(err))
+		}
+	}
+
+	if devices == nil || len(devices) == 0 {
+		cm.mu.RLock()
+		defer cm.mu.RUnlock()
+
+		if ch, ok := cm.channels[channelID]; ok {
+			devices = make([]*model.Device, len(ch.Devices))
+			for i := range ch.Devices {
+				devices[i] = &ch.Devices[i]
 			}
-			if mc := model.GetGlobalMetricsCollector(); mc != nil {
-				metrics := mc.GetDeviceMetrics(dev.ID)
-				devices[i].QualityScore = metrics.HealthScore
+		} else {
+			return nil
+		}
+	}
+
+	result := make([]model.Device, len(devices))
+	for i, dev := range devices {
+		result[i] = *dev
+
+		if node := cm.stateManager.GetNode(dev.ID); node != nil {
+			result[i].State = int(node.Runtime.State)
+			result[i].NodeRuntime = &model.NodeRuntime{
+				FailCount:     node.Runtime.FailCount,
+				SuccessCount:  node.Runtime.SuccessCount,
+				LastFailTime:  node.Runtime.LastFailTime,
+				NextRetryTime: node.Runtime.NextRetryTime,
+				State:         int(node.Runtime.State),
 			}
 		}
-		return devices
+
+		if mc := model.GetGlobalMetricsCollector(); mc != nil {
+			metrics := mc.GetDeviceMetrics(dev.ID)
+			result[i].QualityScore = metrics.HealthScore
+		}
 	}
-	return nil
+
+	return result
+	//cm.mu.RLock()
+	//defer cm.mu.RUnlock()
+	//
+	//if ch, ok := cm.channels[channelID]; ok {
+	//	// Return a copy with state populated
+	//	devices := make([]model.Device, len(ch.Devices))
+	//	for i, dev := range ch.Devices {
+	//		devices[i] = dev
+	//		// Populate state
+	//		if node := cm.stateManager.GetNode(dev.ID); node != nil {
+	//			devices[i].State = int(node.Runtime.State)
+	//			devices[i].NodeRuntime = &model.NodeRuntime{
+	//				FailCount:     node.Runtime.FailCount,
+	//				SuccessCount:  node.Runtime.SuccessCount,
+	//				LastFailTime:  node.Runtime.LastFailTime,
+	//				NextRetryTime: node.Runtime.NextRetryTime,
+	//				State:         int(node.Runtime.State),
+	//			}
+	//		}
+	//		if mc := model.GetGlobalMetricsCollector(); mc != nil {
+	//			metrics := mc.GetDeviceMetrics(dev.ID)
+	//			devices[i].QualityScore = metrics.HealthScore
+	//		}
+	//	}
+	//	return devices
+	//}
+	//return nil
 }
 
 // GetDevice 获取指定通道下的指定设备
