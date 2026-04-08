@@ -14,6 +14,7 @@ import (
 	"edge-gateway/internal/model"
 	"edge-gateway/internal/pkg/logger"
 	"edge-gateway/internal/server"
+	"edge-gateway/internal/sqlite"
 	"edge-gateway/internal/storage"
 	"flag"
 	"os"
@@ -61,6 +62,9 @@ func main() {
 	if store != nil {
 		defer store.Close()
 	}
+
+	//3. Init Sqlite
+	sqlite.CreateSQLiteDB()
 
 	// 3. Init Core Components
 	pipeline := core.NewDataPipeline(100)
