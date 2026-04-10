@@ -74,7 +74,7 @@
 </template>
 
 <script setup>
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
 
 const props = defineProps({
   modelValue: {
@@ -99,6 +99,18 @@ const emit = defineEmits(['update:modelValue', 'save'])
 const hostnameConfig = reactive({
   ...props.modelValue
 })
+
+// Sync with prop changes
+watch(() => props.modelValue, (newVal) => {
+  if (newVal) {
+    Object.assign(hostnameConfig, newVal)
+  }
+}, { deep: true, immediate: true })
+
+// Emit updates to parent
+watch(hostnameConfig, (newVal) => {
+  emit('update:modelValue', newVal)
+}, { deep: true })
 </script>
 
 <style scoped>

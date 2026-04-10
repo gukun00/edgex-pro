@@ -126,7 +126,7 @@
     <change-password-dialog ref="changePwdRef" />
 
     <!-- Global Snackbar -->
-    <a-notification
+    <Notification
         v-model:visible="snackbar.show"
         :type="snackbar.color === 'error' ? 'error' : snackbar.color === 'warning' ? 'warning' : snackbar.color === 'success' ? 'success' : 'info'"
         :title="snackbar.text"
@@ -136,7 +136,7 @@
         <template #extra>
             <a-button type="text" size="small" @click="snackbar.show = false">关闭</a-button>
         </template>
-    </a-notification>
+    </Notification>
   </div>
 </template>
 
@@ -153,6 +153,7 @@ import {
   IconUser, IconLock, IconRefresh, IconArrowRight,
   IconArrowLeft, IconCaretDown
 } from '@arco-design/web-vue/es/icon'
+import { Notification } from '@arco-design/web-vue'
 
 
 const route = useRoute()

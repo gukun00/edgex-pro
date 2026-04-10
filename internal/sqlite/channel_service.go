@@ -11,6 +11,7 @@ import (
 type ChannelService struct {
 	channelRepo ChannelRepository
 	deviceRepo  DeviceRepository
+	pointRepo   PointRepository
 }
 
 func NewChannelService() (*ChannelService, error) {
@@ -24,9 +25,15 @@ func NewChannelService() (*ChannelService, error) {
 		return nil, err
 	}
 
+	pointRepo, err := NewPointRepository()
+	if err != nil {
+		return nil, err
+	}
+
 	return &ChannelService{
 		channelRepo: channelRepo,
 		deviceRepo:  deviceRepo,
+		pointRepo:   pointRepo,
 	}, nil
 }
 
@@ -64,6 +71,13 @@ func (s *ChannelService) GetAllChannelsWithDevices(ctx context.Context) ([]*mode
 		channel.Devices = make([]model.Device, len(devices))
 		for i, dev := range devices {
 			channel.Devices[i] = *dev
+
+			// 从数据库加载该设备的点位
+			points, err := s.pointRepo.GetByDeviceID(ctx, dev.ID)
+			if err != nil {
+				return nil, fmt.Errorf("获取设备 %s 的点位失败: %w", dev.ID, err)
+			}
+			channel.Devices[i].Points = points
 		}
 	}
 
@@ -96,6 +110,59 @@ func (s *ChannelService) CreateChannel(ctx context.Context, channel *model.Chann
 
 func (s *ChannelService) GetDevicesByChannelID(ctx context.Context, channelID string) ([]*model.Device, error) {
 	return s.deviceRepo.GetByChannelID(ctx, channelID)
+}
+
+/*
+*
+获取所有点位信息
+*/
+func (s *ChannelService) GetDeviceWithPoints(ctx context.Context, deviceID string) (*model.Device, []model.Point, error) {
+	device, err := s.deviceRepo.GetByID(ctx, deviceID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	points, err := s.pointRepo.GetByDeviceID(ctx, deviceID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("获取设备点位失败: %w", err)
+	}
+
+	return device, points, nil
+}
+
+func (s *ChannelService) GetChannelDeviceWithPoints(ctx context.Context, channelID, deviceID string) (*model.Channel, *model.Device, []model.Point, error) {
+	channel, err := s.channelRepo.GetByID(ctx, channelID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	device, err := s.deviceRepo.GetByID(ctx, deviceID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	points, err := s.pointRepo.GetByChannelAndDevice(ctx, channelID, deviceID)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("获取设备点位失败: %w", err)
+	}
+
+	return channel, device, points, nil
+}
+
+func (s *ChannelService) UpdatePoint(ctx context.Context, point model.Point, deviceID, channelID string) error {
+	return s.pointRepo.Update(ctx, point, deviceID, channelID)
+}
+
+func (s *ChannelService) DeletePoint(ctx context.Context, pointID, deviceID string) error {
+	return s.pointRepo.Delete(ctx, pointID, deviceID)
+}
+
+func (s *ChannelService) DeletePointsBatch(ctx context.Context, pointIDs []string, deviceID string) error {
+	return s.pointRepo.DeleteBatch(ctx, pointIDs, deviceID)
+}
+
+func (s *ChannelService) CreatePoint(ctx context.Context, point model.Point, deviceID, channelID string) error {
+	return s.pointRepo.Create(ctx, point, deviceID, channelID)
 }
 
 func (s *ChannelService) DeleteChannel(ctx context.Context, channelID string) error {

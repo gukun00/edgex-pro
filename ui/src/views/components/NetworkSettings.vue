@@ -145,10 +145,16 @@
           <a-input-number v-model="record.prefix" :min="1" :max="128" size="small" class="rect-input" />
         </template>
         <template #version="{ record }">
-          <a-select v-model="record.version" :options="[{ label: 'IPv4', value: 'IPv4' }, { label: 'IPv6', value: 'IPv6' }]" size="small" class="rect-input" />
+          <a-select v-model="record.version" size="small" class="rect-input">
+            <a-option value="IPv4">IPv4</a-option>
+            <a-option value="IPv6">IPv6</a-option>
+          </a-select>
         </template>
         <template #source="{ record }">
-          <a-select v-model="record.source" :options="[{ label: '静态', value: 'Static' }, { label: 'DHCP', value: 'DHCP' }]" size="small" class="rect-input" />
+          <a-select v-model="record.source" size="small" class="rect-input">
+            <a-option value="Static">静态</a-option>
+            <a-option value="DHCP">DHCP</a-option>
+          </a-select>
         </template>
         <template #enabled="{ record }">
           <a-switch v-model="record.enabled" />
@@ -185,7 +191,10 @@
           <a-input-number v-model="record.metric" :min="1" size="small" class="rect-input" />
         </template>
         <template #scope="{ record }">
-          <a-select v-model="record.scope" :options="[{ label: '全局', value: 'Global' }, { label: '链路', value: 'Link' }]" size="small" class="rect-input" />
+          <a-select v-model="record.scope" size="small" class="rect-input">
+            <a-option value="Global">全局</a-option>
+            <a-option value="Link">链路</a-option>
+          </a-select>
         </template>
         <template #enabled="{ record }">
           <a-switch v-model="record.enabled" />

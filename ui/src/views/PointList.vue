@@ -1,3064 +1,3040 @@
 <template>
-    <div class="point-list-container">
-        <div class="point-header">
-            <div class="header-left">
-                <a-button type="outline" size="small" @click="goBack">
-                    <template #icon><IconArrowLeft /></template>
-                    返回设备
-                </a-button>
-                <div class="header-info">
-                    <span class="protocol-tag">{{ getProtocolTransport(channelProtocol) }}</span>
-                    <h2 class="title-text">点位列表</h2>
-                </div>
-            </div>
-            
-            <div class="header-right">
-                <a-space size="small">
-                    <a-input
-                        v-model="filters.search"
-                        placeholder="搜索点位 (ID/名称/地址)"
-                        size="small"
-                        allow-clear
-                        style="width: 200px;"
-                    >
-                        <template #prefix><IconSearch /></template>
-                    </a-input>
-                    <a-select
-                        v-model="filters.quality"
-                        :options="[{ label: 'Good', value: 'Good' }, { label: 'Bad', value: 'Bad' }]"
-                        placeholder="质量过滤"
-                        mode="multiple"
-                        size="small"
-                        style="width: 120px;"
-                    />
-                    <a-button v-if="selection.selectedIds.length > 0" status="danger" type="outline" size="small" @click="confirmBatchDelete">
-                        <template #icon><IconDelete /></template>
-                        批量删除 ({{ selection.selectedIds.length }})
-                    </a-button>
-                    <a-button type="outline" status="success" size="small" @click="openAddDialog">
-                        <template #icon><IconPlus /></template>
-                        新增点位
-                    </a-button>
-                    <a-button v-if="channelProtocol === 'bacnet-ip' || channelProtocol === 'opc-ua'" type="outline" status="info" size="small" @click="openDiscoverDialog">
-                        <template #icon><IconScan /></template>
-                        扫描点位
-                    </a-button>
-                    <a-button type="primary" size="small" @click="fetchPoints" :loading="loading">
-                        <template #icon><IconRefresh /></template>
-                        刷新
-                    </a-button>
-                    <a-button type="text" size="small" class="help-trigger-btn" @click="helpVisible = true">
-                        <template #icon><IconQuestionCircle /></template>
-                        配置指引
-                    </a-button>
-                </a-space>
-            </div>
+  <div class="point-list-container">
+    <div class="point-header">
+      <div class="header-left">
+        <a-button type="outline" size="small" @click="goBack">
+          <template #icon>
+            <IconArrowLeft />
+          </template>
+          返回设备
+        </a-button>
+        <div class="header-info">
+          <span class="protocol-tag">{{
+            getProtocolTransport(channelProtocol)
+          }}</span>
+          <h2 class="title-text">点位列表</h2>
         </div>
+      </div>
 
-        <a-spin :loading="loading" style="width: 100%">
-            <div class="point-list-container no-padding">
-                <div class="table-toolbar">
-                    <div class="left-title">POINT LIST</div>
-                </div>
-                <a-table
-                    :columns="tableColumns"
-                    :data="filteredPoints"
-                    :row-selection="rowSelection"
-                    row-key="id"
-                    class="industrial-table-fluid"
-                    :bordered="{ wrapper: true, cell: true }"
-                >
-                    <template #value="{ record }">
-                        <a-tooltip :content="`${formatValue(record.value)} ${record.unit || ''} - ${getRegisterHint(record)}`">
-                            <div @click="showFullValue(record)" class="value-cell cursor-pointer block truncate">
-                                <span class="value-text font-mono">{{ formatValue(record.value) }}</span>
-                                <span v-if="record.unit" class="value-unit">{{ record.unit }}</span>
-                            </div>
-                        </a-tooltip>
-                    </template>
-
-                    <template #quality="{ record }">
-                        <div class="status-display flex items-center">
-                            <IconCheckCircle v-if="isQualityGood(record.quality)" class="mr-1 text-emerald-500" />
-                            <IconCloseCircle v-else class="mr-1 text-red-500" />
-                            <span class="font-mono text-xs">{{ record.quality }}</span>
-                        </div>
-                    </template>
-
-                    <template #readwrite="{ record }">
-                        <div class="status-display flex items-center">
-                            <IconCheckCircle v-if="record.readwrite === 'RW'" class="mr-1 text-emerald-500" />
-                            <IconEdit v-else class="mr-1 text-blue-500" />
-                            <span class="font-mono text-xs">{{ record.readwrite }}</span>
-                        </div>
-                    </template>
-
-                    <template #timestamp="{ record }">
-                        <span class="font-mono text-xs text-slate-500">
-                            {{ record && record.timestamp ? formatDate(record.timestamp) : 'N/A' }}
-                        </span>
-                    </template>
-
-                    <template #actions="{ record }">
-                        <div class="actions-container flex gap-1">
-                            <a-button
-                                v-if="record.readwrite === 'RW' || record.readwrite === 'W'"
-                                type="text"
-                                size="mini"
-                                class="hover:bg-slate-100"
-                                @click="openWriteDialog(record)"
-                            >
-                                写入
-                            </a-button>
-                            
-                            <a-button
-                                type="text"
-                                size="mini"
-                                class="hover:bg-slate-100"
-                                @click="openEditDialog(record)"
-                            >
-                                编辑
-                            </a-button>
-                            
-                            <a-button
-                                type="text"
-                                size="mini"
-                                status="danger"
-                                class="hover:bg-red-50"
-                                @click="confirmDelete(record)"
-                            >
-                                删除
-                            </a-button>
-                            
-                            <a-button
-                                type="text"
-                                size="mini"
-                                status="info"
-                                class="hover:bg-blue-50"
-                                @click="openDebug(record)"
-                            >
-                                调试
-                            </a-button>
-                        </div>
-                    </template>
-
-                    <template #empty>
-                        <div class="empty-state">
-                            <IconSearch size="48" class="text-slate-300" />
-                            <div class="empty-text font-mono">暂无匹配的点位数据</div>
-                            <div class="empty-actions">
-                                <a-button v-if="!points.value || points.value.length === 0" type="primary" size="small" @click="openCloneDialog">
-                                    <template #icon><IconCopy /></template>复制其它设备点位
-                                </a-button>
-                                <a-button v-else type="outline" size="small" @click="filters.search = ''; filters.quality = []">
-                                    清除过滤器
-                                </a-button>
-                            </div>
-                        </div>
-                    </template>
-                </a-table>
-            </div>
-
-            <!-- Connection Status Footer -->
-            <div v-if="deviceInfo" class="terminal-info">
-                <span class="terminal-dot"></span>
-                <span class="monospace-text">
-                    连接状态:{{ deviceInfo.state === 0 ? '已连接' : deviceInfo.state === 1 ? '不稳定' : '已断开' }} | 协议: {{ getProtocolTransport(channelProtocol) }} | 连续通信:{{ deviceInfo.runtime?.success_count || 0 }} 次 | 最近失败:{{ deviceInfo.runtime?.last_fail_time && new Date(deviceInfo.runtime.last_fail_time).getFullYear() > 1 ? formatDate(deviceInfo.runtime.last_fail_time) : '无' }} | 质量评分: {{ deviceInfo.quality_score !== undefined ? deviceInfo.quality_score : 'N/A' }}
-                </span>
-            </div>
-        </a-spin>
-
-        <a-modal v-model:visible="cloneDialog.visible" title="克隆其它设备点位" width="100%" @ok="executeClone" @cancel="cloneDialog.visible = false">
-            <a-space direction="vertical" :size="16" fill>
-                <a-row :gutter="16">
-                    <a-col :span="8">
-                        <a-select
-                            v-model="cloneDialog.selectedChannel"
-                            :options="cloneDialog.channels"
-                            placeholder="选择通道"
-                            :loading="cloneDialog.loading"
-                            @change="onCloneChannelChange"
-                        />
-                    </a-col>
-                    <a-col :span="8">
-                        <a-select
-                            v-model="cloneDialog.selectedDevice"
-                            :options="cloneDialog.devices"
-                            placeholder="选择设备"
-                            :loading="cloneDialog.loading"
-                            @change="onCloneDeviceChange"
-                        />
-                    </a-col>
-                    <a-col :span="8">
-                        <a-input
-                            v-model="cloneDialog.search"
-                            placeholder="按名称或地址过滤"
-                            allow-clear
-                        >
-                            <template #prefix><IconSearch /></template>
-                        </a-input>
-                    </a-col>
-                </a-row>
-                <a-row :gutter="16" v-if="cloneDialog.points && cloneDialog.points.length > 0">
-                    <a-col :span="24">
-                        <a-space>
-                            <a-checkbox
-                                v-model="cloneDialog.selectAll"
-                                @change="toggleCloneSelectAll"
-                            >
-                                全选
-                            </a-checkbox>
-                            <span class="text-slate-600">
-                                已选择 {{ cloneDialog.selected.length }} / {{ cloneDialog.points.length }}
-                            </span>
-                        </a-space>
-                    </a-col>
-                </a-row>
-                <a-table
-                    :columns="cloneTableColumns"
-                    :data="filteredClonePoints"
-                    :pagination="false"
-                    :scroll="{ y: 360 }"
-                >
-                    <template #checkbox="{ record }">
-                        <a-checkbox
-                            v-model="cloneDialog.selected"
-                            :value="record"
-                        />
-                    </template>
-                </a-table>
-                <a-empty v-if="!cloneDialog.loading && cloneDialog.points.length === 0" description="请选择通道与设备以加载点位" />
-            </a-space>
-        </a-modal>
-
-        <!-- Point Config Dialog (Add/Edit) -->
-        <a-modal 
-            v-model:visible="pointDialog.visible" 
-            :width="800"
-            :mask-closable="false"
-            unmount-on-close
-            modal-class="industrial-modal"
-            title-align="start"
-            @cancel="pointDialog.visible = false"
-            @ok="submitPoint"
-        >
-            <template #title>
-                <div class="flex flex-col">
-                    <span class="text-[10px] text-slate-400 font-mono uppercase tracking-wider mb-0.5">
-                        {{ pointDialog.isEdit ? 'Update Existing Record' : 'Create New Record' }}
-                    </span>
-                    <span class="text-base font-bold text-slate-800">
-                        {{ pointDialog.isEdit ? '编辑点位' : '新增点位' }}
-                    </span>
-                </div>
+      <div class="header-right">
+        <a-space size="small">
+          <a-input v-model="filters.search" placeholder="搜索点位 (ID/名称/地址)" size="small" allow-clear style="width: 200px">
+            <template #prefix>
+              <IconSearch />
             </template>
-
-            <a-form :model="pointDialog.form" layout="vertical" class="industrial-form p-2">
-                <a-row :gutter="16">
-                    <a-col :span="12">
-                        <a-form-item field="id" label="点位ID">
-                            <a-input
-                                v-model="pointDialog.form.id"
-                                placeholder="点位ID"
-                                size="small"
-                                :disabled="pointDialog.isEdit"
-                                :tooltip="{ title: '唯一标识符', placement: 'top' }"
-                            />
-                        </a-form-item>
-                    </a-col>
-                    <a-col :span="12">
-                        <a-form-item field="name" label="点位名称">
-                            <a-input
-                                v-model="pointDialog.form.name"
-                                placeholder="点位名称"
-                                size="small"
-                            ></a-input>
-                        </a-form-item>
-                    </a-col>
-
-                    <!-- Modbus Specific -->
-                    <template v-if="channelProtocol.startsWith('modbus')">
-                        <a-col :span="12">
-                            <a-form-item field="registerType" label="寄存器类型">
-                                <a-select
-                                    v-model="pointDialog.registerType"
-                                    :options="registerTypes"
-                                    @update:value="updateAddress"
-                                ></a-select>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="registerIndex" label="寄存器索引">
-                                <a-input
-                                    v-model.number="pointDialog.registerIndex"
-                                    type="number"
-                                    :min="getRegisterIndexMin()"
-                                    :max="getRegisterIndexMax()"
-                                    :error-message="registerIndexError"
-                                    @input="validateRegisterIndex; updateAddress"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="registerOffset" label="起始偏移量">
-                                <a-input
-                                    v-model.number="pointDialog.registerOffset"
-                                    type="number"
-                                    min="0"
-                                    max="9999"
-                                    :error-message="registerOffsetError"
-                                    :tooltip="'数据读取起始偏移量 (默认: 0)'"
-                                    @input="validateRegisterOffset; updateAddress"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="address" label="Modbus 地址">
-                                <a-input
-                                    v-model="pointDialog.form.address"
-                                    :tooltip="'自动生成 (例如: 40001)'"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="functionCode" label="功能码">
-                                <a-input
-                                    v-model.number="pointDialog.functionCode"
-                                    type="number"
-                                    min="1"
-                                    max="255"
-                                    :tooltip="'默认: 根据寄存器类型自动确定'"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                    </template>
-
-                    <!-- BACnet Specific -->
-                    <template v-else-if="channelProtocol === 'bacnet-ip'">
-                        <a-col :span="12">
-                            <a-form-item field="bacnetType" label="对象类型">
-                                <a-select
-                                    v-model="pointDialog.bacnetType"
-                                    :options="bacnetObjectTypes"
-                                    @update:value="updateBACnetAddress"
-                                ></a-select>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="bacnetInstance" label="实例 ID">
-                                <a-input
-                                    v-model.number="pointDialog.bacnetInstance"
-                                    type="number"
-                                    min="0"
-                                    @input="updateBACnetAddress"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="24">
-                            <a-form-item field="address" label="BACnet 地址">
-                                <a-input
-                                    v-model="pointDialog.form.address"
-                                    readonly
-                                    :tooltip="'格式: Type:Instance'"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                    </template>
-
-                    <!-- OPC UA Specific -->
-                    <template v-else-if="channelProtocol === 'opc-ua'">
-                        <a-col :span="24">
-                            <a-form-item field="address" label="Node ID">
-                                <a-input
-                                    v-model="pointDialog.form.address"
-                                    placeholder="ns=2;s=Demo.Static.Scalar.Double"
-                                    :tooltip="'例如: ns=2;s=Demo...'"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                    </template>
-
-                    <!-- S7 Specific -->
-                    <template v-else-if="channelProtocol === 's7'">
-                        <a-col :span="24">
-                            <a-form-item field="address" label="S7 地址">
-                                <a-input
-                                    v-model="pointDialog.form.address"
-                                    placeholder="DB1.DBD0"
-                                    :tooltip="'例如: DB1.DBD0, M0.0'"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                    </template>
-
-                    <!-- EtherNet/IP Specific -->
-                    <template v-else-if="channelProtocol === 'ethernet-ip'">
-                        <a-col :span="24">
-                            <a-form-item field="address" label="Tag 名称">
-                                <a-input
-                                    v-model="pointDialog.form.address"
-                                    placeholder="Program:Main.MyTag"
-                                    :tooltip="'例如: Program:Main.MyTag'"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                    </template>
-
-                    <!-- Mitsubishi Specific -->
-                    <template v-else-if="channelProtocol === 'mitsubishi-slmp'">
-                        <a-col :span="24">
-                            <a-form-item field="address" label="地址">
-                                <a-input
-                                    v-model="pointDialog.form.address"
-                                    placeholder="D100"
-                                    :tooltip="'格式: D100, M0, X0, D20.2, D100.16L'"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                    </template>
-
-                    <!-- Omron FINS Specific -->
-                    <template v-else-if="channelProtocol === 'omron-fins'">
-                        <a-col :span="24">
-                            <a-form-item field="address" label="地址">
-                                <a-input
-                                    v-model="pointDialog.form.address"
-                                    placeholder="D100"
-                                    :tooltip="'格式: CIO1.2, D100, W3.4, EM10.100'"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                    </template>
-
-                    <!-- DL/T645 Specific -->
-                    <template v-else-if="channelProtocol === 'dlt645'">
-                        <a-col :span="12">
-                            <a-form-item field="dlt645DeviceAddr" label="设备地址">
-                                <a-input
-                                    v-model="pointDialog.dlt645DeviceAddr"
-                                    :tooltip="'通常与设备配置一致'"
-                                    @input="updateDLT645Address"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="dlt645DataID" label="数据标识 (DI)">
-                                <a-input
-                                    v-model="pointDialog.dlt645DataID"
-                                    placeholder="02-01-01-00"
-                                    :tooltip="'格式: XX-XX-XX-XX'"
-                                    @input="updateDLT645Address"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="24">
-                            <a-form-item field="address" label="完整地址">
-                                <a-input
-                                    v-model="pointDialog.form.address"
-                                    readonly
-                                    :tooltip="'格式: 设备地址#数据标识'"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                    </template>
-
-                    <!-- Fallback -->
-                    <template v-else>
-                        <a-col :span="24">
-                            <a-form-item field="address" label="地址">
-                                <a-input
-                                    v-model="pointDialog.form.address"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                    </template>
-                    <template v-if="channelProtocol.startsWith('modbus')">
-                        <a-col :span="24">
-                            <a-collapse>
-                                <a-collapse-item title="高级设置">
-                                    <div>
-                                        <a-row :gutter="16">
-                                            <a-col :span="24">
-                                                <a-form-item field="formatPreset" label="数据格式">
-                                                    <a-select
-                                                        v-model="formatPresetSelected"
-                                                        :options="filteredFormatPresets"
-                                                        clearable
-                                                        @update:value="onSelectFormatPreset"
-                                                    ></a-select>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="8">
-                                                <a-form-item field="parseType" label="解析类型">
-                                                    <a-select
-                                                        v-model="pointDialog.parseType"
-                                                        :options="filteredParseTypes"
-                                                    ></a-select>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12">
-                                                <a-form-item field="datatype" label="数据类型(存储)">
-                                                    <a-select
-                                                        v-model="pointDialog.form.datatype"
-                                                        :options="datatypeOptions"
-                                                    ></a-select>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12">
-                                                <a-form-item field="read_formula_template" label="读公式模板">
-                                                    <a-select
-                                                        v-model="pointDialog.form.read_formula_template"
-                                                        :options="formulaTemplates"
-                                                        clearable
-                                                        @update:value="onSelectFormulaTemplate('read')"
-                                                    ></a-select>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12">
-                                                <a-form-item field="read_formula" label="读公式 (使用变量 v)" :error="formulaErrors.read">
-                                                    <a-input
-                                                        v-model="pointDialog.form.read_formula"
-                                                        @input="validateFormula('read')"
-                                                    ></a-input>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12">
-                                                <a-form-item field="readwrite" label="读写权限">
-                                                    <a-select
-                                                        v-model="pointDialog.form.readwrite"
-                                                        :options="['R', 'RW']"
-                                                    ></a-select>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12">
-                                                <a-form-item field="write_formula_template" label="写公式模板">
-                                                    <a-select
-                                                        v-model="pointDialog.form.write_formula_template"
-                                                        :options="formulaTemplates"
-                                                        clearable
-                                                        @update:value="onSelectFormulaTemplate('write')"
-                                                    ></a-select>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12">
-                                                <a-form-item field="write_formula" label="写公式 (使用变量 v)" :error="formulaErrors.write">
-                                                    <a-input
-                                                        v-model="pointDialog.form.write_formula"
-                                                        @input="validateFormula('write')"
-                                                    ></a-input>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12">
-                                                <a-form-item field="unit" label="单位">
-                                                    <a-input
-                                                        v-model="pointDialog.form.unit"
-                                                    ></a-input>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12">
-                                                <a-form-item field="scale" label="缩放比例">
-                                                    <a-input
-                                                        v-model.number="pointDialog.form.scale"
-                                                        type="number"
-                                                        step="0.01"
-                                                        :tooltip="'默认为 1.0'"
-                                                    ></a-input>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12">
-                                                <a-form-item field="offset" label="偏移量">
-                                                    <a-input
-                                                        v-model.number="pointDialog.form.offset"
-                                                        type="number"
-                                                        step="0.01"
-                                                        :tooltip="'默认为 0'"
-                                                    ></a-input>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12">
-                                                <a-form-item field="defaultValue" label="默认值">
-                                                    <a-input
-                                                        v-model="pointDialog.defaultValue"
-                                                    ></a-input>
-                                                </a-form-item>
-                                            </a-col>
-                                            <a-col :span="12" class="d-flex align-center">
-                                                <a-button type="primary" @click="openQuickValidate">
-                                                    <template #icon><IconThunderbolt /></template>
-                                                    快速验证
-                                                </a-button>
-                                                <a-button type="outline" class="ml-2" @click="openTemplateDialog">
-                                                    <template #icon><IconFile /></template>
-                                                    协议模板
-                                                </a-button>
-                                            </a-col>
-                                        </a-row>
-                                    </div>
-                                </a-collapse-item>
-                            </a-collapse>
-                        </a-col>
-                    </template>
-                    <template v-else>
-                        <a-col :span="24">
-                            <a-form-item field="formatPreset" label="数据格式">
-                                <a-select
-                                        v-model="formatPresetSelected"
-                                        :options="filteredFormatPresets"
-                                        clearable
-                                        @update:value="onSelectFormatPreset"
-                                    ></a-select>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="8">
-                            <a-form-item field="byteLength" label="字节数">
-                                <a-select
-                                    v-model="pointDialog.byteLength"
-                                    :options="[1, 2, 4, 8]"
-                                ></a-select>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="8">
-                            <a-form-item field="wordOrderOption" label="WordOrder(字序)">
-                                <a-select
-                                    v-model="pointDialog.wordOrderOption"
-                                    :options="wordOrderOptionsForBytes"
-                                    :disabled="pointDialog.byteLength === 1"
-                                ></a-select>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="8">
-                            <a-form-item field="parseType" label="解析类型">
-                                <a-select
-                                    v-model="pointDialog.parseType"
-                                    :options="parseTypesForBytes"
-                                ></a-select>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="datatype" label="数据类型(存储)">
-                                <a-select
-                                    v-model="pointDialog.form.datatype"
-                                    :options="datatypeOptions"
-                                ></a-select>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="read_formula_template" label="读公式模板">
-                                <a-select
-                                    v-model="pointDialog.form.read_formula_template"
-                                    :options="formulaTemplates"
-                                    clearable
-                                    @update:value="onSelectFormulaTemplate('read')"
-                                ></a-select>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="read_formula" label="读公式 (使用变量 v)" :error="formulaErrors.read">
-                                <a-input
-                                    v-model="pointDialog.form.read_formula"
-                                    @input="validateFormula('read')"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="readwrite" label="读写权限">
-                                <a-select
-                                    v-model="pointDialog.form.readwrite"
-                                    :options="['R', 'RW']"
-                                ></a-select>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="write_formula_template" label="写公式模板">
-                                <a-select
-                                    v-model="pointDialog.form.write_formula_template"
-                                    :options="formulaTemplates"
-                                    clearable
-                                    @update:value="onSelectFormulaTemplate('write')"
-                                ></a-select>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="write_formula" label="写公式 (使用变量 v)" :error="formulaErrors.write">
-                                <a-input
-                                    v-model="pointDialog.form.write_formula"
-                                    @input="validateFormula('write')"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="unit" label="单位">
-                                <a-input
-                                    v-model="pointDialog.form.unit"
-                                ></a-input>
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="scale" label="缩放比例">
-                                <a-input-number
-                                    v-model="pointDialog.form.scale"
-                                    placeholder="缩放比例"
-                                    :step="0.01"
-                                    size="small"
-                                    :tooltip="{ title: '默认为 1.0', placement: 'top' }"
-                                />
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="offset" label="偏移量">
-                                <a-input-number
-                                    v-model="pointDialog.form.offset"
-                                    placeholder="偏移量"
-                                    :step="0.01"
-                                    size="small"
-                                    :tooltip="{ title: '默认为 0', placement: 'top' }"
-                                />
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12">
-                            <a-form-item field="defaultValue" label="默认值">
-                                <a-input
-                                    v-model="pointDialog.defaultValue"
-                                    placeholder="默认值"
-                                    size="small"
-                                />
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="12" class="d-flex align-center">
-                            <a-button type="primary" size="small" @click="openQuickValidate">
-                                <template #icon><IconThunderbolt /></template>
-                                快速验证
-                            </a-button>
-                            <a-button type="outline" size="small" class="ml-2" @click="openTemplateDialog">
-                                <template #icon><IconFile /></template>
-                                协议模板
-                            </a-button>
-                        </a-col>
-                    </template>
-                </a-row>
-            </a-form>
-
-            <template #footer>
-                <div class="flex justify-end border-t border-slate-200 pt-3 mt-2">
-                    <a-button type="primary" :loading="pointDialog.loading" @click="submitPoint" class="industrial-btn-primary" style="min-width: 120px; padding: 0 16px;">
-                        <template #icon><IconSave /></template>
-                        保存配置
-                    </a-button>
-                </div>
+          </a-input>
+          <a-select v-model="filters.quality" placeholder="质量过滤" mode="multiple" size="small" style="width: 120px">
+            <a-option value="Good">Good</a-option>
+            <a-option value="Bad">Bad</a-option>
+          </a-select>
+          <a-button v-if="selection.selectedIds.length > 0" status="danger" type="outline" size="small"
+            @click="confirmBatchDelete">
+            <template #icon>
+              <IconDelete />
             </template>
-        </a-modal>
-
-        <a-modal v-model="quickValidate.visible" max-width="640">
-            <a-card>
-                <a-card-title class="d-flex align-center">
-                    <span class="text-h6">快速验证当前解析配置</span>
-                    <div style="flex: 1;"></div>
-                    <a-tag
-                        v-if="quickValidate.status"
-                        :color="quickValidate.status === 'pass' ? 'success' : 'error'"
-                        size="small"
-                        class="mr-2"
-                    >
-                        {{ quickValidate.status === 'pass' ? '验证通过' : '未通过' }}
-                    </a-tag>
-                    <a-button type="text" size="small" @click="quickValidate.visible = false">
-                        <template #icon><IconClose /></template>
-                    </a-button>
-
-                </a-card-title>
-                <a-card-text>
-
-                    <a-row :gutter="16" class="dense">
-                        <a-col :span="24">
-                            <a-input
-                                v-model="quickValidate.rawHex"
-                                placeholder="原始十六进制报文 (例如: 01 0A FF 00)"
-                                size="small"
-                            />
-
-                        </a-col>
-                        <a-col :span="24">
-                            <a-input
-                                v-model="quickValidate.registerValues"
-                                placeholder="寄存器值列表(可选, 以空格或逗号分隔, 支持0x前缀) 例如: 0x1234 0x5678 或 4660 22136"
-                                size="small"
-                            />
-
-                        </a-col>
-                        <a-col :span="24" :sm="12">
-                            <a-input
-                                v-model="quickValidate.registerBaseAddress"
-                                placeholder="起始寄存器地址(仅用于标注) 例如: 40001"
-                                size="small"
-                            />
-
-                        </a-col>
-                        <a-col :span="24">
-                            <a-input
-                                v-model="quickValidate.expected"
-                                placeholder="期望工程值(可选) 例如: 230.1 或 LongABCD 11112222"
-                                size="small"
-                            />
-
-                        </a-col>
-                        <a-col :span="24">
-                            <div class="text-caption mb-1">解析结果预览</div>
-                            <div class="pa-3 rounded bg-grey-lighten-4 font-mono text-body-2">
-                                <span v-html="quickValidate.previewHtml"></span>
-                            </div>
-                        </a-col>
-                    </a-row>
-                </a-card-text>
-                <div class="pa-4 pt-0" style="display: flex; justify-content: flex-end; border-top: 1px solid #e8e8e8;">
-
-                    <div style="flex: 1;"></div>
-                    <a-button variant="text" @click="quickValidate.visible = false">关闭</a-button>
-                    <a-button color="primary" variant="elevated" @click="runQuickValidate">
-                        立即验证
-                    </a-button>
-                    <a-button
-                        color="secondary"
-                        variant="tonal"
-                        :disabled="quickValidate.status !== 'pass'"
-                        @click="saveCurrentAsTemplate"
-                    >
-                        保存为模板
-                    </a-button>
-                </div>
-            </a-card>
-        </a-modal>
-
-        <a-modal v-model="templateDialog.visible" max-width="900">
-            <a-card>
-                <a-card-title class="d-flex align-center">
-                    <span class="text-h6">协议模板示例</span>
-                    <div style="flex: 1;"></div>
-                    <a-input
-                        v-model="templateDialog.search"
-                        prepend-inner-icon="mdi-magnify"
-                        label="搜索模板(名称/描述)"
-                        variant="outlined"
-                        density="compact"
-                        hide-details
-                        style="max-width: 260px"
-                    ></a-input>
-                    <a-button type="text" size="small" @click="templateDialog.visible = false">
-                        <template #icon><IconClose /></template>
-                    </a-button>
-
-                </a-card-title>
-                <a-card-text>
-
-                    <a-row :gutter="16" class="dense">
-                        <a-col
-                            v-for="tpl in filteredPointTemplates"
-                            :key="tpl.id"
-                            cols="12"
-                            md="6"
-                        >
-                            <a-card variant="outlined" class="pa-3">
-                                <div class="d-flex align-center mb-1">
-                                    <span class="font-weight-medium">{{ tpl.name }}</span>
-                                    <div style="flex: 1;"></div>
-                                    <a-tag size="x-small" color="primary" class="mr-1">
-                                        {{ tpl.protocol }}
-                                    </a-tag>
-                                </div>
-                                <div class="text-caption text-grey-darken-1 mb-2">
-                                    {{ tpl.description }}
-                                </div>
-                                <div class="text-caption mb-1">
-                                    类型: {{ tpl.parseType }} / {{ tpl.datatype }},
-                                    字节数: {{ tpl.byteLength || 'N/A' }},
-                                    字序: {{ tpl.wordOrder || 'N/A' }},
-                                    单位: {{ tpl.unit || '-' }},
-                                    默认值: {{ tpl.defaultValue === '' ? '-' : tpl.defaultValue }},
-                                    权限: {{ tpl.readwrite }}
-                                </div>
-                                <div class="mt-2 d-flex">
-                                    <a-button
-                                        color="primary"
-                                        size="small"
-                                        variant="elevated"
-                                        prepend-icon="mdi-clipboard-arrow-right"
-                                        @click="applyTemplate(tpl)"
-                                    >
-                                        套用模板
-                                    </a-button>
-                                    <a-button
-                                        class="ml-2"
-                                        color="secondary"
-                                        size="small"
-                                        variant="text"
-                                        prepend-icon="mdi-content-copy"
-                                        @click="copyTemplate(tpl)"
-                                    >
-                                        复制配置
-                                    </a-button>
-                                </div>
-                            </a-card>
-                        </a-col>
-                    </a-row>
-                </a-card-text>
-                <div class="pa-4 pt-0" style="display: flex; justify-content: flex-end; border-top: 1px solid #e8e8e8;">
-
-                    <div style="flex: 1;"></div>
-                    <a-button type="primary" size="small" @click="templateDialog.visible = false">关闭</a-button>
-
-                </div>
-            </a-card>
-        </a-modal>
-
-        <a-modal v-model="helpDialog.visible" max-width="900">
-            <a-card>
-                <a-card-title class="d-flex align-center">
-                    <span class="text-h6">点位解码与公式使用帮助</span>
-                    <div style="flex: 1;"></div>
-                    <a-button type="text" size="small" @click="helpDialog.visible = false">
-                        <template #icon><IconClose /></template>
-                    </a-button>
-
-                </a-card-title>
-                <a-card-text class="pt-2">
-
-                    <a-input
-                        v-model="helpDialog.search"
-                        prepend-inner-icon="mdi-magnify"
-                        label="搜索关键字 (协议 / 函数 / 示例)"
-                        variant="outlined"
-                        density="compact"
-                        class="mb-4"
-                        clearable
-                    ></a-input>
-                    <a-collapse multiple>
-                        <a-collapse-item
-                            v-for="section in filteredHelpSections"
-                            :key="section.id"
-                            :title="section.title"
-                        >
-                            <div>
-                                <div v-for="item in section.items" :key="item.title" class="mb-4">
-                                    <div class="d-flex align-center mb-1">
-                                        <span class="font-weight-medium">{{ item.title }}</span>
-                                        <div style="flex: 1;"></div>
-                                        <a-button
-                                            v-if="item.snippet"
-                                            type="text"
-                                            size="small"
-                                            @click="copySnippet(item.snippet)"
-                                        >
-                                            复制示例
-                                        </a-button>
-                                    </div>
-                                    <div class="text-body-2 mb-1">{{ item.desc }}</div>
-                                    <div v-if="item.snippet" class="pa-2 rounded bg-grey-lighten-4 font-mono text-body-2">
-                                        {{ item.snippet }}
-                                    </div>
-                                </div>
-                            </div>
-                        </a-collapse-item>
-                    </a-collapse>
-                </a-card-text>
-                <div class="pa-4" style="display: flex; justify-content: flex-end; border-top: 1px solid #e8e8e8;">
-
-                    <div style="flex: 1;"></div>
-                    <a-button type="primary" size="small" @click="helpDialog.visible = false">关闭</a-button>
-
-                </div>
-            </a-card>
-        </a-modal>
-
-        <!-- BACnet Scanner Dialog -->
-        <BACnetScanner
-            v-if="channelProtocol === 'bacnet-ip'"
-            :visible="scanDialogVisible"
-            :channel-id="channelId"
-            :device-id="deviceId"
-            :channel-protocol="channelProtocol"
-            :existing-addresses="existingAddresses"
-            :device-info="deviceInfo"
-            @close="scanDialogVisible = false"
-            @refresh-points="handleRefreshPoints"
-        />
-
-
-        <!-- Delete Confirmation Dialog -->
-        <a-modal v-model="deleteDialog.visible" max-width="400">
-            <a-card class="rounded-xl">
-                <a-card-title class="text-h5 bg-error text-white pa-4">
-                    <IconCloseCircle class="mr-2" />
-                    确认删除
-                </a-card-title>
-                <a-card-text class="pa-6 text-center">
-
-                    <template v-if="deleteDialog.isBatch">
-                        确定要批量删除选中的 <span class="text-error font-weight-bold">{{ deleteDialog.batchCount }}</span> 个点位吗？
-                    </template>
-                    <template v-else>
-                        确定要删除点位 <span class="text-error font-weight-bold">{{ deleteDialog.point?.name || deleteDialog.point?.id }}</span> 吗？
-                    </template>
-                    <div class="mt-2 text-grey text-caption">此操作不可撤销。</div>
-                </a-card-text>
-                <div class="pa-4 pt-0" style="display: flex; justify-content: flex-end; border-top: 1px solid #e8e8e8;">
-
-                    <div style="flex: 1;"></div>
-                    <a-button type="outline" size="small" @click="deleteDialog.visible = false">取消</a-button>
-                    <a-button type="primary" size="small" class="ml-2" status="danger" @click="executeDelete" :loading="deleteDialog.loading">确认删除</a-button>
-
-                </div>
-            </a-card>
-        </a-modal>
-
-        <!-- Write Dialog -->
-        <a-modal 
-            v-model:visible="writeDialog.visible" 
-            :width="480"
-            :mask-closable="false"
-            unmount-on-close
-            modal-class="industrial-modal"
-            title-align="start"
-            @cancel="writeDialog.visible = false"
-            @ok="submitWrite"
-        >
-            <template #title>
-                <div class="flex flex-col">
-                    <span class="text-[10px] text-slate-400 font-mono uppercase tracking-wider mb-0.5">
-                        Write Value
-                    </span>
-                    <span class="text-base font-bold text-slate-800">
-                        写入数值
-                    </span>
-                </div>
+            批量删除 ({{ selection.selectedIds.length }})
+          </a-button>
+          <a-button type="outline" status="success" size="small" @click="openAddDialog">
+            <template #icon>
+              <IconPlus />
             </template>
-
-            <a-form :model="writeDialog" layout="vertical" class="industrial-form p-2">
-                <a-row :gutter="16">
-                    <a-col :span="12">
-                        <a-form-item field="deviceID" label="设备ID">
-                            <a-input
-                                v-model="writeDialog.deviceID"
-                                placeholder="设备ID"
-                                size="small"
-                                :disabled="true"
-                                :tooltip="{ title: '设备唯一标识符', placement: 'top' }"
-                            />
-                        </a-form-item>
-                    </a-col>
-                    <a-col :span="12">
-                        <a-form-item field="pointID" label="点位ID">
-                            <a-input
-                                v-model="writeDialog.pointID"
-                                placeholder="点位ID"
-                                size="small"
-                                :disabled="true"
-                                :tooltip="{ title: '点位唯一标识符', placement: 'top' }"
-                            />
-                        </a-form-item>
-                    </a-col>
-                </a-row>
-                
-                <a-form-item field="value" label="新数值">
-                    <template v-if="isBoolType(writeDialog.dataType)">
-                        <a-radio-group v-model="writeDialog.valueBool" type="button">
-                            <a-radio value="true">TRUE</a-radio>
-                            <a-radio value="false">FALSE</a-radio>
-                        </a-radio-group>
-                    </template>
-                    <template v-else-if="isStringType(writeDialog.dataType)">
-                        <a-input
-                            v-model="writeDialog.valueStr"
-                            placeholder="请输入要写入的字符串"
-                            size="small"
-                            autofocus
-                        />
-                    </template>
-                    <template v-else>
-                        <a-input
-                            v-model.number="writeDialog.valueNum"
-                            type="number"
-                            step="0.01"
-                            placeholder="请输入要写入的数值"
-                            size="small"
-                            autofocus
-                        />
-                    </template>
-                </a-form-item>
-                
-                <!-- BACnet Priority Selection -->
-                <a-form-item v-if="channelProtocol === 'bacnet-ip'" field="priority" label="BACnet 写入优先级">
-                    <a-select
-                        v-model.number="writeDialog.priority"
-                        :options="[
-                            { label: '1 (最高)', value: 1 },
-                            { label: '8 (手动)', value: 8 },
-                            { label: '16 (最低)', value: 16 },
-                            { label: 'NULL (释放)', value: null }
-                        ]"
-                        size="small"
-                        :tooltip="{ title: '优先级 1-16, NULL 表示释放该点位', placement: 'top' }"
-                    />
-                </a-form-item>
-            </a-form>
-
-            <template #footer>
-                <div class="flex justify-end gap-2 border-t border-slate-200 pt-3 mt-2">
-                    <a-button @click="writeDialog.visible = false" class="industrial-btn-plain">
-                        取消 (ESC)
-                    </a-button>
-                    <a-button 
-                        type="primary" 
-                        status="warning" 
-                        :loading="writeDialog.loading" 
-                        class="industrial-btn-execute" 
-                        @click="submitWrite"
-                    >
-                        <template #icon v-if="!writeDialog.loading"><IconSend /></template>
-                        立即下发 (ENTER)
-                    </a-button>
-                </div>
+            新增点位
+          </a-button>
+          <a-button v-if="
+            channelProtocol === 'bacnet-ip' || channelProtocol === 'opc-ua'
+          " type="outline" status="info" size="small" @click="openDiscoverDialog">
+            <template #icon>
+              <IconScan />
             </template>
-        </a-modal>
-
-        <!-- Value Detail Dialog -->
-        <a-modal v-model:visible="valueDialog.visible" title="完整数值" width="700px">
-            <a-card>
-                <div class="pt-4">
-                    <a-textarea
-                        placeholder="原始值"
-                        v-model="valueDialog.value"
-                        :read-only="true"
-                        :auto-size="{ minRows: 3, maxRows: 10 }"
-                        class="mb-4"
-                    />
-
-
-                    <div v-if="valueDialog.isBase64">
-                        <div class="text-subtitle-1 mb-2 font-weight-bold">Base64 解码</div>
-                        <a-radio-group v-model="valueDialog.decodeType" @change="tryDecode" class="mb-4">
-                            <a-radio value="text">Text (UTF-8)</a-radio>
-                            <a-radio value="hex">Hex</a-radio>
-                            <a-radio value="json">JSON</a-radio>
-                        </a-radio-group>
-                        
-                        <a-textarea
-                            placeholder="解码结果"
-                            v-model="valueDialog.decodedValue"
-                            :read-only="true"
-                            :auto-size="{ minRows: 5, maxRows: 10 }"
-                            style="font-family: monospace;"
-                        />
-                    </div>
-                    <div v-else-if="numericFormats">
-                        <div class="text-subtitle-1 mb-3 font-weight-bold">数值格式转换</div>
-                        <a-row class="mb-3">
-                            <a-col :span="12" :sm="6">
-                                <div class="text-body-2 text-grey-darken-1 mb-1">字节数</div>
-                                <a-button-group>
-                                    <a-button :type="valueDialog.byteLength === 1 ? 'primary' : 'outline'" size="small" @click="valueDialog.byteLength = 1">1 字节</a-button>
-                                    <a-button :type="valueDialog.byteLength === 2 ? 'primary' : 'outline'" size="small" @click="valueDialog.byteLength = 2">2 字节</a-button>
-                                    <a-button :type="valueDialog.byteLength === 4 ? 'primary' : 'outline'" size="small" @click="valueDialog.byteLength = 4">4 字节</a-button>
-                                    <a-button :type="valueDialog.byteLength === 8 ? 'primary' : 'outline'" size="small" @click="valueDialog.byteLength = 8">8 字节</a-button>
-                                </a-button-group>
-                            </a-col>
-                            <a-col :span="12" :sm="6" v-if="valueWordOrderOptions.length">
-                                <div class="text-body-2 text-grey-darken-1 mb-1">字节 / 字序</div>
-                                <a-select
-                                    v-model="valueDialog.wordOrder"
-                                    :options="valueWordOrderOptions"
-                                    :field-names="{ label: 'label', value: 'value' }"
-                                    size="small"
-                                    style="width: 100%;"
-                                />
-                            </a-col>
-                        </a-row>
-                        <a-table :columns="valueFormatColumns" :data="valueFormatData" size="small" :bordered="true">
-                        </a-table>
-                    </div>
-                </div>
-                <div class="dialog-footer" style="display: flex; justify-content: flex-end; padding: 16px; border-top: 1px solid #e8e8e8;">
-                    <a-button type="primary" @click="valueDialog.visible = false">关闭</a-button>
-                </div>
-            </a-card>
-        </a-modal>
-
-        <!-- Help Drawer -->
-        <HelpDrawer
-            v-model:visible="helpVisible"
-            :channel-protocol="channelProtocol"
-        />
-
-        <!-- OPC-UA Scanner -->
-        <OpcuaScanner
-            v-model:visible="opcuaScannerVisible"
-            :channel-id="channelId"
-            :device-id="deviceId"
-            :device-config="deviceInfo?.config || {}"
-            :existing-points="points"
-            @error="(message) => showMessage(message, 'error')"
-            @info="(message) => showMessage(message, 'info')"
-            @points-added="handlePointsAdded"
-        />
+            扫描点位
+          </a-button>
+          <a-button type="primary" size="small" @click="fetchPoints" :loading="loading">
+            <template #icon>
+              <IconRefresh />
+            </template>
+            刷新
+          </a-button>
+          <a-button type="text" size="small" class="help-trigger-btn" @click="helpVisible = true">
+            <template #icon>
+              <IconQuestionCircle />
+            </template>
+            配置指引
+          </a-button>
+        </a-space>
+      </div>
     </div>
+
+    <a-spin :loading="loading" style="width: 100%">
+      <div class="point-list-container no-padding">
+        <div class="table-toolbar">
+          <div class="left-title">POINT LIST</div>
+        </div>
+        <a-table :columns="tableColumns" :data="filteredPoints" :row-selection="rowSelection" row-key="id"
+          class="industrial-table-fluid" :bordered="{ wrapper: true, cell: true }">
+          <template #value="{ record }">
+            <a-tooltip :content="`${formatValue(record.value)} ${record.unit || ''} - ${getRegisterHint(record)}`">
+              <div @click="showFullValue(record)" class="value-cell cursor-pointer block truncate">
+                <span class="value-text font-mono">{{
+                  formatValue(record.value)
+                }}</span>
+                <span v-if="record.unit" class="value-unit">{{
+                  record.unit
+                }}</span>
+              </div>
+            </a-tooltip>
+          </template>
+
+          <template #quality="{ record }">
+            <div class="status-display flex items-center">
+              <IconCheckCircle v-if="isQualityGood(record.quality)" class="mr-1 text-emerald-500" />
+              <IconCloseCircle v-else class="mr-1 text-red-500" />
+              <span class="font-mono text-xs">{{ record.quality }}</span>
+            </div>
+          </template>
+
+          <template #readwrite="{ record }">
+            <div class="status-display flex items-center">
+              <IconCheckCircle v-if="record.readwrite === 'RW'" class="mr-1 text-emerald-500" />
+              <IconEdit v-else class="mr-1 text-blue-500" />
+              <span class="font-mono text-xs">{{ record.readwrite }}</span>
+            </div>
+          </template>
+
+          <template #timestamp="{ record }">
+            <span class="font-mono text-xs text-slate-500">
+              {{
+                record && record.timestamp
+                  ? formatDate(record.timestamp)
+                  : "N/A"
+              }}
+            </span>
+          </template>
+
+          <template #actions="{ record }">
+            <div class="actions-container flex gap-1">
+              <a-button v-if="record.readwrite === 'RW' || record.readwrite === 'W'" type="text" size="mini"
+                class="hover:bg-slate-100" @click="openWriteDialog(record)">
+                写入
+              </a-button>
+
+              <a-button type="text" size="mini" class="hover:bg-slate-100" @click="openEditDialog(record)">
+                编辑
+              </a-button>
+
+              <a-button type="text" size="mini" status="danger" class="hover:bg-red-50" @click="confirmDelete(record)">
+                删除
+              </a-button>
+
+              <a-button type="text" size="mini" status="info" class="hover:bg-blue-50" @click="openDebug(record)">
+                调试
+              </a-button>
+            </div>
+          </template>
+
+          <template #empty>
+            <div class="empty-state">
+              <IconSearch size="48" class="text-slate-300" />
+              <div class="empty-text font-mono">暂无匹配的点位数据</div>
+              <div class="empty-actions">
+                <a-button v-if="!points.value || points.value.length === 0" type="primary" size="small"
+                  @click="openCloneDialog">
+                  <template #icon>
+                    <IconCopy />
+                  </template>复制其它设备点位
+                </a-button>
+                <a-button v-else type="outline" size="small" @click="
+                  filters.search = '';
+                filters.quality = [];
+                ">
+                  清除过滤器
+                </a-button>
+              </div>
+            </div>
+          </template>
+        </a-table>
+      </div>
+
+      <!-- Connection Status Footer -->
+      <div v-if="deviceInfo" class="terminal-info">
+        <span class="terminal-dot"></span>
+        <span class="monospace-text">
+          连接状态:{{
+            deviceInfo.state === 0
+              ? "已连接"
+              : deviceInfo.state === 1
+                ? "不稳定"
+                : "已断开"
+          }}
+          | 协议: {{ getProtocolTransport(channelProtocol) }} | 连续通信:{{
+            deviceInfo.runtime?.success_count || 0
+          }}
+          次 | 最近失败:{{
+            deviceInfo.runtime?.last_fail_time &&
+              new Date(deviceInfo.runtime.last_fail_time).getFullYear() > 1
+              ? formatDate(deviceInfo.runtime.last_fail_time)
+              : "无"
+          }}
+          | 质量评分:
+          {{
+            deviceInfo.quality_score !== undefined
+              ? deviceInfo.quality_score
+              : "N/A"
+          }}
+        </span>
+      </div>
+    </a-spin>
+
+    <a-modal v-model:visible="cloneDialog.visible" title="克隆其它设备点位" width="100%" @ok="executeClone"
+      @cancel="cloneDialog.visible = false">
+      <a-space direction="vertical" :size="16" fill>
+        <a-row :gutter="16">
+          <a-col :span="8">
+            <a-select v-model="cloneDialog.selectedChannel" :options="cloneDialog.channels" placeholder="选择通道"
+              :loading="cloneDialog.loading" @change="onCloneChannelChange" />
+          </a-col>
+          <a-col :span="8">
+            <a-select v-model="cloneDialog.selectedDevice" :options="cloneDialog.devices" placeholder="选择设备"
+              :loading="cloneDialog.loading" @change="onCloneDeviceChange" />
+          </a-col>
+          <a-col :span="8">
+            <a-input v-model="cloneDialog.search" placeholder="按名称或地址过滤" allow-clear>
+              <template #prefix>
+                <IconSearch />
+              </template>
+            </a-input>
+          </a-col>
+        </a-row>
+        <a-row :gutter="16" v-if="cloneDialog.points && cloneDialog.points.length > 0">
+          <a-col :span="24">
+            <a-space>
+              <a-checkbox v-model="cloneDialog.selectAll" @change="toggleCloneSelectAll">
+                全选
+              </a-checkbox>
+              <span class="text-slate-600">
+                已选择 {{ cloneDialog.selected.length }} /
+                {{ cloneDialog.points.length }}
+              </span>
+            </a-space>
+          </a-col>
+        </a-row>
+        <a-table :columns="cloneTableColumns" :data="filteredClonePoints" :pagination="false" :scroll="{ y: 360 }">
+          <template #checkbox="{ record }">
+            <a-checkbox v-model="cloneDialog.selected" :value="record" />
+          </template>
+        </a-table>
+        <a-empty v-if="!cloneDialog.loading && cloneDialog.points.length === 0" description="请选择通道与设备以加载点位" />
+      </a-space>
+    </a-modal>
+
+    <!-- Point Config Dialog (Add/Edit) -->
+    <a-modal v-model:visible="pointDialog.visible" :width="800" :mask-closable="false" unmount-on-close
+      modal-class="industrial-modal" title-align="start" @cancel="pointDialog.visible = false" @ok="submitPoint">
+      <template #title>
+        <div class="flex flex-col">
+          <!-- <span class="text-[10px] text-slate-400 font-mono uppercase tracking-wider mb-0.5">
+                        {{ pointDialog.isEdit ? 'Update Existing Record' : 'Create New Record' }}
+                    </span> -->
+          <span class="text-base font-bold text-slate-800">
+            {{ pointDialog.isEdit ? "编辑点位" : "新增点位" }}
+          </span>
+        </div>
+      </template>
+
+      <a-form :model="pointDialog.form" layout="vertical" class="industrial-form p-2">
+        <a-row :gutter="16">
+          <a-col :span="12">
+            <a-form-item field="id" label="点位ID">
+              <a-input v-model="pointDialog.form.id" placeholder="点位ID" size="small" :disabled="pointDialog.isEdit"
+                :tooltip="{ title: '唯一标识符', placement: 'top' }" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item field="name" label="点位名称">
+              <a-input v-model="pointDialog.form.name" placeholder="点位名称" size="small"></a-input>
+            </a-form-item>
+          </a-col>
+
+          <!-- Modbus Specific -->
+          <template v-if="channelProtocol.startsWith('modbus')">
+            <a-col :span="12">
+              <a-form-item field="registerType" label="寄存器类型">
+                <a-select v-model="pointDialog.registerType" :options="registerTypes"
+                  @change="updateAddress"></a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="registerIndex" label="寄存器索引">
+                <a-input-number v-model="pointDialog.registerIndex" :min="getRegisterIndexMin()"
+                  :max="getRegisterIndexMax()" :error-message="registerIndexError" @change="
+                    validateRegisterIndex;
+                  updateAddress;
+                  " />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="registerOffset" label="起始偏移量">
+                <a-input-number v-model="pointDialog.registerOffset" :min="0" :max="9999"
+                  :error-message="registerOffsetError" :tooltip="{ title: '数据读取起始偏移量 (默认: 0)', placement: 'top' }" @change="
+                    validateRegisterOffset;
+                  updateAddress;
+                  " />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="address" label="Modbus 地址">
+                <a-input v-model="pointDialog.form.address" :tooltip="'自动生成 (例如: 40001)'"></a-input>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="functionCode" label="功能码">
+                <a-input-number v-model="pointDialog.functionCode" :min="1" :max="255"
+                  :tooltip="{ title: '默认: 根据寄存器类型自动确定', placement: 'top' }" />
+              </a-form-item>
+            </a-col>
+          </template>
+
+          <!-- BACnet Specific -->
+          <template v-else-if="channelProtocol === 'bacnet-ip'">
+            <a-col :span="12">
+              <a-form-item field="bacnetType" label="对象类型">
+                <a-select v-model="pointDialog.bacnetType" :options="bacnetObjectTypes"
+                  @change="updateBACnetAddress"></a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="bacnetInstance" label="实例 ID">
+                <a-input-number v-model="pointDialog.bacnetInstance" :min="0"
+                  @change="updateBACnetAddress" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="24">
+              <a-form-item field="address" label="BACnet 地址">
+                <a-input v-model="pointDialog.form.address" readonly :tooltip="'格式: Type:Instance'"></a-input>
+              </a-form-item>
+            </a-col>
+          </template>
+
+          <!-- OPC UA Specific -->
+          <template v-else-if="channelProtocol === 'opc-ua'">
+            <a-col :span="24">
+              <a-form-item field="address" label="Node ID">
+                <a-input v-model="pointDialog.form.address" placeholder="ns=2;s=Demo.Static.Scalar.Double"
+                  :tooltip="'例如: ns=2;s=Demo...'"></a-input>
+              </a-form-item>
+            </a-col>
+          </template>
+
+          <!-- S7 Specific -->
+          <template v-else-if="channelProtocol === 's7'">
+            <a-col :span="24">
+              <a-form-item field="address" label="S7 地址">
+                <a-input v-model="pointDialog.form.address" placeholder="DB1.DBD0"
+                  :tooltip="'例如: DB1.DBD0, M0.0'"></a-input>
+              </a-form-item>
+            </a-col>
+          </template>
+
+          <!-- EtherNet/IP Specific -->
+          <template v-else-if="channelProtocol === 'ethernet-ip'">
+            <a-col :span="24">
+              <a-form-item field="address" label="Tag 名称">
+                <a-input v-model="pointDialog.form.address" placeholder="Program:Main.MyTag"
+                  :tooltip="'例如: Program:Main.MyTag'"></a-input>
+              </a-form-item>
+            </a-col>
+          </template>
+
+          <!-- Mitsubishi Specific -->
+          <template v-else-if="channelProtocol === 'mitsubishi-slmp'">
+            <a-col :span="24">
+              <a-form-item field="address" label="地址">
+                <a-input v-model="pointDialog.form.address" placeholder="D100"
+                  :tooltip="'格式: D100, M0, X0, D20.2, D100.16L'"></a-input>
+              </a-form-item>
+            </a-col>
+          </template>
+
+          <!-- Omron FINS Specific -->
+          <template v-else-if="channelProtocol === 'omron-fins'">
+            <a-col :span="24">
+              <a-form-item field="address" label="地址">
+                <a-input v-model="pointDialog.form.address" placeholder="D100"
+                  :tooltip="'格式: CIO1.2, D100, W3.4, EM10.100'"></a-input>
+              </a-form-item>
+            </a-col>
+          </template>
+
+          <!-- DL/T645 Specific -->
+          <template v-else-if="channelProtocol === 'dlt645'">
+            <a-col :span="12">
+              <a-form-item field="dlt645DeviceAddr" label="设备地址">
+                <a-input v-model="pointDialog.dlt645DeviceAddr" :tooltip="'通常与设备配置一致'"
+                  @input="updateDLT645Address"></a-input>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="dlt645DataID" label="数据标识 (DI)">
+                <a-input v-model="pointDialog.dlt645DataID" placeholder="02-01-01-00" :tooltip="'格式: XX-XX-XX-XX'"
+                  @input="updateDLT645Address"></a-input>
+              </a-form-item>
+            </a-col>
+            <a-col :span="24">
+              <a-form-item field="address" label="完整地址">
+                <a-input v-model="pointDialog.form.address" readonly :tooltip="'格式: 设备地址#数据标识'"></a-input>
+              </a-form-item>
+            </a-col>
+          </template>
+
+          <!-- Fallback -->
+          <template v-else>
+            <a-col :span="24">
+              <a-form-item field="address" label="地址">
+                <a-input v-model="pointDialog.form.address"></a-input>
+              </a-form-item>
+            </a-col>
+          </template>
+          <template v-if="channelProtocol.startsWith('modbus')">
+            <a-col :span="24">
+              <a-collapse>
+                <a-collapse-item header="高级设置">
+                  <div>
+                    <a-row :gutter="16">
+                      <a-col :span="24">
+                        <a-form-item field="formatPreset" label="数据格式">
+                          <a-select v-model="formatPresetSelected"
+                            @change="onSelectFormatPreset">
+                            <a-option v-for="item in formatPresets" :key="item.id" :value="item.id">
+                              {{ item.label }}
+                            </a-option>
+                          </a-select>
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="8">
+                        <a-form-item field="parseType" label="解析类型">
+                          <a-select v-model="pointDialog.parseType" :options="filteredParseTypes"></a-select>
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12">
+                        <a-form-item field="datatype" label="数据类型(存储)">
+                          <a-select v-model="pointDialog.form.datatype" :options="datatypeOptions"></a-select>
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12">
+                        <a-form-item field="read_formula_template" label="读公式模板">
+                          <a-select v-model="pointDialog.form.read_formula_template"
+                            clearable @change="onSelectFormulaTemplate('read')">
+                            <a-option v-for="item in formulaTemplates" :key="item.expr" :value="item.expr">
+                              {{ item.label }}
+                            </a-option>
+                          </a-select>
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12">
+                        <a-form-item field="read_formula" label="读公式 (使用变量 v)" :error="formulaErrors.read">
+                          <a-input v-model="pointDialog.form.read_formula" @input="validateFormula('read')"></a-input>
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12">
+                        <a-form-item field="readwrite" label="读写权限">
+                          <a-select v-model="pointDialog.form.readwrite" @change="onReadWriteChange">
+                            <a-option value="R">R</a-option>
+                            <a-option value="RW">RW</a-option>
+                          </a-select>
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12">
+                        <a-form-item field="write_formula_template" label="写公式模板">
+                          <a-select v-model="pointDialog.form.write_formula_template"
+                            clearable @change="onSelectFormulaTemplate('write')">
+                            <a-option v-for="item in formulaTemplates" :key="item.expr" :value="item.expr">
+                              {{ item.label }}
+                            </a-option>
+                          </a-select>
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12">
+                        <a-form-item field="write_formula" label="写公式 (使用变量 v)" :error="formulaErrors.write">
+                          <a-input v-model="pointDialog.form.write_formula" @input="validateFormula('write')"></a-input>
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12">
+                        <a-form-item field="unit" label="单位">
+                          <a-input v-model="pointDialog.form.unit"></a-input>
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12">
+                        <a-form-item field="scale" label="缩放比例">
+                          <a-input-number v-model="pointDialog.form.scale" :step="0.1"
+                            :tooltip="{ title: '默认为 1.0', placement: 'top' }" />
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12">
+                        <a-form-item field="offset" label="偏移量">
+                          <a-input-number v-model="pointDialog.form.offset" :step="0.01"
+                            :tooltip="{ title: '默认为 0', placement: 'top' }" />
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12">
+                        <a-form-item field="defaultValue" label="默认值">
+                          <a-input v-model="pointDialog.defaultValue"></a-input>
+                        </a-form-item>
+                      </a-col>
+                      <a-col :span="12" class="d-flex align-center">
+                        <a-button type="primary" @click="openQuickValidate">
+                          <template #icon>
+                            <IconThunderbolt />
+                          </template>
+                          快速验证
+                        </a-button>
+                        <a-button type="outline" class="ml-2" @click="openTemplateDialog">
+                          <template #icon>
+                            <IconFile />
+                          </template>
+                          协议模板
+                        </a-button>
+                      </a-col>
+                    </a-row>
+                  </div>
+                </a-collapse-item>
+              </a-collapse>
+            </a-col>
+          </template>
+          <template v-else>
+            <a-col :span="24">
+              <a-form-item field="formatPreset" label="数据格式">
+                <a-select v-model="formatPresetSelected" :options="formatPresets"
+                  @change="onSelectFormatPreset"></a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item field="byteLength" label="字节数">
+                <a-select v-model="pointDialog.byteLength">
+                  <a-option :value="1">1</a-option>
+                  <a-option :value="2">2</a-option>
+                  <a-option :value="4">4</a-option>
+                  <a-option :value="8">8</a-option>
+                </a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item field="wordOrderOption" label="WordOrder(字序)">
+                <a-select v-model="pointDialog.wordOrderOption" :options="wordOrderOptionsForBytes"
+                  :disabled="pointDialog.byteLength === 1"></a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item field="parseType" label="解析类型">
+                <a-select v-model="pointDialog.parseType" :options="parseTypesForBytes"></a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="datatype" label="数据类型(存储)">
+                <a-select v-model="pointDialog.form.datatype" :options="datatypeOptions"></a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="read_formula_template" label="读公式模板">
+                <a-select v-model="pointDialog.form.read_formula_template" clearable @change="onSelectFormulaTemplate('read')">
+                <a-option v-for="item in formulaTemplates" :key="item.expr" :value="item.expr">
+                  {{ item.label }}
+                </a-option>
+              </a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="read_formula" label="读公式 (使用变量 v)" :error="formulaErrors.read">
+                <a-input v-model="pointDialog.form.read_formula" @input="validateFormula('read')"></a-input>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="readwrite" label="读写权限">
+                <a-select v-model="pointDialog.form.readwrite">
+                  <a-option value="R">R</a-option>
+                  <a-option value="RW">RW</a-option>
+                </a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="write_formula_template" label="写公式模板">
+                <a-select v-model="pointDialog.form.write_formula_template" clearable
+                  @change="onSelectFormulaTemplate('write')">
+                  <a-option v-for="item in formulaTemplates" :key="item.expr" :value="item.expr">
+                    {{ item.label }}
+                  </a-option>
+                </a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="write_formula" label="写公式 (使用变量 v)" :error="formulaErrors.write">
+                <a-input v-model="pointDialog.form.write_formula" @input="validateFormula('write')"></a-input>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="unit" label="单位">
+                <a-input v-model="pointDialog.form.unit"></a-input>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="scale" label="缩放比例">
+                <a-input-number v-model="pointDialog.form.scale" placeholder="缩放比例" :step="0.01" size="small"
+                  :tooltip="{ title: '默认为 1.0', placement: 'top' }" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="offset" label="偏移量">
+                <a-input-number v-model="pointDialog.form.offset" placeholder="偏移量" :step="0.01" size="small"
+                  :tooltip="{ title: '默认为 0', placement: 'top' }" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="defaultValue" label="默认值">
+                <a-input v-model="pointDialog.defaultValue" placeholder="默认值" size="small" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12" class="d-flex align-center">
+              <a-button type="primary" size="small" @click="openQuickValidate">
+                <template #icon>
+                  <IconThunderbolt />
+                </template>
+                快速验证
+              </a-button>
+              <a-button type="outline" size="small" class="ml-2" @click="openTemplateDialog">
+                <template #icon>
+                  <IconFile />
+                </template>
+                协议模板
+              </a-button>
+            </a-col>
+          </template>
+        </a-row>
+      </a-form>
+
+      <template #footer>
+        <div class="flex justify-end border-t border-slate-200 pt-3 mt-2">
+          <a-button type="primary" :loading="pointDialog.loading" @click="submitPoint" class="industrial-btn-primary"
+            style="min-width: 120px; padding: 0 16px">
+            <template #icon>
+              <IconSave />
+            </template>
+            保存配置
+          </a-button>
+        </div>
+      </template>
+    </a-modal>
+
+    <a-modal v-model="quickValidate.visible" max-width="640">
+      <a-card>
+        <a-card-title class="d-flex align-center">
+          <span class="text-h6">快速验证当前解析配置</span>
+          <div style="flex: 1"></div>
+          <a-tag v-if="quickValidate.status" :color="quickValidate.status === 'pass' ? 'success' : 'error'" size="small"
+            class="mr-2">
+            {{ quickValidate.status === "pass" ? "验证通过" : "未通过" }}
+          </a-tag>
+          <a-button type="text" size="small" @click="quickValidate.visible = false">
+            <template #icon>
+              <IconClose />
+            </template>
+          </a-button>
+        </a-card-title>
+        <a-card-text>
+          <a-row :gutter="16" class="dense">
+            <a-col :span="24">
+              <a-input v-model="quickValidate.rawHex" placeholder="原始十六进制报文 (例如: 01 0A FF 00)" size="small" />
+            </a-col>
+            <a-col :span="24">
+              <a-input v-model="quickValidate.registerValues"
+                placeholder="寄存器值列表(可选, 以空格或逗号分隔, 支持0x前缀) 例如: 0x1234 0x5678 或 4660 22136" size="small" />
+            </a-col>
+            <a-col :span="24" :sm="12">
+              <a-input v-model="quickValidate.registerBaseAddress" placeholder="起始寄存器地址(仅用于标注) 例如: 40001"
+                size="small" />
+            </a-col>
+            <a-col :span="24">
+              <a-input v-model="quickValidate.expected" placeholder="期望工程值(可选) 例如: 230.1 或 LongABCD 11112222"
+                size="small" />
+            </a-col>
+            <a-col :span="24">
+              <div class="text-caption mb-1">解析结果预览</div>
+              <div class="pa-3 rounded bg-grey-lighten-4 font-mono text-body-2">
+                <span v-html="quickValidate.previewHtml"></span>
+              </div>
+            </a-col>
+          </a-row>
+        </a-card-text>
+        <div class="pa-4 pt-0" style="
+            display: flex;
+            justify-content: flex-end;
+            border-top: 1px solid #e8e8e8;
+          ">
+          <div style="flex: 1"></div>
+          <a-button variant="text" @click="quickValidate.visible = false">关闭</a-button>
+          <a-button color="primary" variant="elevated" @click="runQuickValidate">
+            立即验证
+          </a-button>
+          <a-button color="secondary" variant="tonal" :disabled="quickValidate.status !== 'pass'"
+            @click="saveCurrentAsTemplate">
+            保存为模板
+          </a-button>
+        </div>
+      </a-card>
+    </a-modal>
+
+    <a-modal v-model="templateDialog.visible" max-width="900">
+      <a-card>
+        <a-card-title class="d-flex align-center">
+          <span class="text-h6">协议模板示例</span>
+          <div style="flex: 1"></div>
+          <a-input v-model="templateDialog.search" prepend-inner-icon="mdi-magnify" label="搜索模板(名称/描述)"
+            variant="outlined" density="compact" hide-details style="max-width: 260px"></a-input>
+          <a-button type="text" size="small" @click="templateDialog.visible = false">
+            <template #icon>
+              <IconClose />
+            </template>
+          </a-button>
+        </a-card-title>
+        <a-card-text>
+          <a-row :gutter="16" class="dense">
+            <a-col v-for="tpl in filteredPointTemplates" :key="tpl.id" cols="12" md="6">
+              <a-card variant="outlined" class="pa-3">
+                <div class="d-flex align-center mb-1">
+                  <span class="font-weight-medium">{{ tpl.name }}</span>
+                  <div style="flex: 1"></div>
+                  <a-tag size="x-small" color="primary" class="mr-1">
+                    {{ tpl.protocol }}
+                  </a-tag>
+                </div>
+                <div class="text-caption text-grey-darken-1 mb-2">
+                  {{ tpl.description }}
+                </div>
+                <div class="text-caption mb-1">
+                  类型: {{ tpl.parseType }} / {{ tpl.datatype }}, 字节数:
+                  {{ tpl.byteLength || "N/A" }}, 字序:
+                  {{ tpl.wordOrder || "N/A" }}, 单位: {{ tpl.unit || "-" }},
+                  默认值:
+                  {{ tpl.defaultValue === "" ? "-" : tpl.defaultValue }}, 权限:
+                  {{ tpl.readwrite }}
+                </div>
+                <div class="mt-2 d-flex">
+                  <a-button color="primary" size="small" variant="elevated" prepend-icon="mdi-clipboard-arrow-right"
+                    @click="applyTemplate(tpl)">
+                    套用模板
+                  </a-button>
+                  <a-button class="ml-2" color="secondary" size="small" variant="text" prepend-icon="mdi-content-copy"
+                    @click="copyTemplate(tpl)">
+                    复制配置
+                  </a-button>
+                </div>
+              </a-card>
+            </a-col>
+          </a-row>
+        </a-card-text>
+        <div class="pa-4 pt-0" style="
+            display: flex;
+            justify-content: flex-end;
+            border-top: 1px solid #e8e8e8;
+          ">
+          <div style="flex: 1"></div>
+          <a-button type="primary" size="small" @click="templateDialog.visible = false">关闭</a-button>
+        </div>
+      </a-card>
+    </a-modal>
+
+    <a-modal v-model="helpDialog.visible" max-width="900">
+      <a-card>
+        <a-card-title class="d-flex align-center">
+          <span class="text-h6">点位解码与公式使用帮助</span>
+          <div style="flex: 1"></div>
+          <a-button type="text" size="small" @click="helpDialog.visible = false">
+            <template #icon>
+              <IconClose />
+            </template>
+          </a-button>
+        </a-card-title>
+        <a-card-text class="pt-2">
+          <a-input v-model="helpDialog.search" prepend-inner-icon="mdi-magnify" label="搜索关键字 (协议 / 函数 / 示例)"
+            variant="outlined" density="compact" class="mb-4" clearable></a-input>
+          <a-collapse multiple>
+            <a-collapse-item v-for="section in filteredHelpSections" :key="section.id" :title="section.title">
+              <div>
+                <div v-for="item in section.items" :key="item.title" class="mb-4">
+                  <div class="d-flex align-center mb-1">
+                    <span class="font-weight-medium">{{ item.title }}</span>
+                    <div style="flex: 1"></div>
+                    <a-button v-if="item.snippet" type="text" size="small" @click="copySnippet(item.snippet)">
+                      复制示例
+                    </a-button>
+                  </div>
+                  <div class="text-body-2 mb-1">{{ item.desc }}</div>
+                  <div v-if="item.snippet" class="pa-2 rounded bg-grey-lighten-4 font-mono text-body-2">
+                    {{ item.snippet }}
+                  </div>
+                </div>
+              </div>
+            </a-collapse-item>
+          </a-collapse>
+        </a-card-text>
+        <div class="pa-4" style="
+            display: flex;
+            justify-content: flex-end;
+            border-top: 1px solid #e8e8e8;
+          ">
+          <div style="flex: 1"></div>
+          <a-button type="primary" size="small" @click="helpDialog.visible = false">关闭</a-button>
+        </div>
+      </a-card>
+    </a-modal>
+
+    <!-- BACnet Scanner Dialog -->
+    <BACnetScanner v-if="channelProtocol === 'bacnet-ip'" :visible="scanDialogVisible" :channel-id="channelId"
+      :device-id="deviceId" :channel-protocol="channelProtocol" :existing-addresses="existingAddresses"
+      :device-info="deviceInfo" @close="scanDialogVisible = false" @refresh-points="handleRefreshPoints" />
+
+    <!-- Delete Confirmation Dialog -->
+    <a-modal v-model="deleteDialog.visible" max-width="400">
+      <a-card class="rounded-xl">
+        <a-card-title class="text-h5 bg-error text-white pa-4">
+          <IconCloseCircle class="mr-2" />
+          确认删除
+        </a-card-title>
+        <a-card-text class="pa-6 text-center">
+          <template v-if="deleteDialog.isBatch">
+            确定要批量删除选中的
+            <span class="text-error font-weight-bold">{{
+              deleteDialog.batchCount
+            }}</span>
+            个点位吗？
+          </template>
+          <template v-else>
+            确定要删除点位
+            <span class="text-error font-weight-bold">{{
+              deleteDialog.point?.name || deleteDialog.point?.id
+            }}</span>
+            吗？
+          </template>
+          <div class="mt-2 text-grey text-caption">此操作不可撤销。</div>
+        </a-card-text>
+        <div class="pa-4 pt-0" style="
+            display: flex;
+            justify-content: flex-end;
+            border-top: 1px solid #e8e8e8;
+          ">
+          <div style="flex: 1"></div>
+          <a-button type="outline" size="small" @click="deleteDialog.visible = false">取消</a-button>
+          <a-button type="primary" size="small" class="ml-2" status="danger" @click="executeDelete"
+            :loading="deleteDialog.loading">确认删除</a-button>
+        </div>
+      </a-card>
+    </a-modal>
+
+    <!-- Write Dialog -->
+    <a-modal v-model:visible="writeDialog.visible" :width="480" :mask-closable="false" unmount-on-close
+      modal-class="industrial-modal" title-align="start" @cancel="writeDialog.visible = false" @ok="submitWrite">
+      <template #title>
+        <div class="flex flex-col">
+          <span class="text-[10px] text-slate-400 font-mono uppercase tracking-wider mb-0.5">
+            Write Value
+          </span>
+          <span class="text-base font-bold text-slate-800"> 写入数值 </span>
+        </div>
+      </template>
+
+      <a-form :model="writeDialog" layout="vertical" class="industrial-form p-2">
+        <a-row :gutter="16">
+          <a-col :span="12">
+            <a-form-item field="deviceID" label="设备ID">
+              <a-input v-model="writeDialog.deviceID" placeholder="设备ID" size="small" :disabled="true"
+                :tooltip="{ title: '设备唯一标识符', placement: 'top' }" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item field="pointID" label="点位ID">
+              <a-input v-model="writeDialog.pointID" placeholder="点位ID" size="small" :disabled="true"
+                :tooltip="{ title: '点位唯一标识符', placement: 'top' }" />
+            </a-form-item>
+          </a-col>
+        </a-row>
+
+        <a-form-item field="value" label="新数值">
+          <template v-if="isBoolType(writeDialog.dataType)">
+            <a-radio-group v-model="writeDialog.valueBool" type="button">
+              <a-radio value="true">TRUE</a-radio>
+              <a-radio value="false">FALSE</a-radio>
+            </a-radio-group>
+          </template>
+          <template v-else-if="isStringType(writeDialog.dataType)">
+            <a-input v-model="writeDialog.valueStr" placeholder="请输入要写入的字符串" size="small" autofocus />
+          </template>
+          <template v-else>
+            <a-input-number v-model="writeDialog.valueNum" :step="0.01" placeholder="请输入要写入的数值"
+              size="small" autofocus />
+          </template>
+        </a-form-item>
+
+        <!-- BACnet Priority Selection -->
+        <a-form-item v-if="channelProtocol === 'bacnet-ip'" field="priority" label="BACnet 写入优先级">
+          <a-select v-model.number="writeDialog.priority" size="small" :tooltip="{
+            title: '优先级 1-16, NULL 表示释放该点位',
+            placement: 'top',
+          }">
+            <a-option :value="1">1 (最高)</a-option>
+            <a-option :value="8">8 (手动)</a-option>
+            <a-option :value="16">16 (最低)</a-option>
+            <a-option :value="null">NULL (释放)</a-option>
+          </a-select>
+          }" />
+        </a-form-item>
+      </a-form>
+
+      <template #footer>
+        <div class="flex justify-end gap-2 border-t border-slate-200 pt-3 mt-2">
+          <a-button @click="writeDialog.visible = false" class="industrial-btn-plain">
+            取消 (ESC)
+          </a-button>
+          <a-button type="primary" status="warning" :loading="writeDialog.loading" class="industrial-btn-execute"
+            @click="submitWrite">
+            <template #icon v-if="!writeDialog.loading">
+              <IconSend />
+            </template>
+            立即下发 (ENTER)
+          </a-button>
+        </div>
+      </template>
+    </a-modal>
+
+    <!-- Value Detail Dialog -->
+    <a-modal v-model:visible="valueDialog.visible" title="完整数值" width="700px">
+      <a-card>
+        <div class="pt-4">
+          <a-textarea placeholder="原始值" v-model="valueDialog.value" :read-only="true"
+            :auto-size="{ minRows: 3, maxRows: 10 }" class="mb-4" />
+
+          <div v-if="valueDialog.isBase64">
+            <div class="text-subtitle-1 mb-2 font-weight-bold">Base64 解码</div>
+            <a-radio-group v-model="valueDialog.decodeType" @change="tryDecode" class="mb-4">
+              <a-radio value="text">Text (UTF-8)</a-radio>
+              <a-radio value="hex">Hex</a-radio>
+              <a-radio value="json">JSON</a-radio>
+            </a-radio-group>
+
+            <a-textarea placeholder="解码结果" v-model="valueDialog.decodedValue" :read-only="true"
+              :auto-size="{ minRows: 5, maxRows: 10 }" style="font-family: monospace" />
+          </div>
+          <div v-else-if="numericFormats">
+            <div class="text-subtitle-1 mb-3 font-weight-bold">
+              数值格式转换
+            </div>
+            <a-row class="mb-3">
+              <a-col :span="12" :sm="6">
+                <div class="text-body-2 text-grey-darken-1 mb-1">字节数</div>
+                <a-button-group>
+                  <a-button :type="valueDialog.byteLength === 1 ? 'primary' : 'outline'" size="small"
+                    @click="valueDialog.byteLength = 1">1 字节</a-button>
+                  <a-button :type="valueDialog.byteLength === 2 ? 'primary' : 'outline'" size="small"
+                    @click="valueDialog.byteLength = 2">2 字节</a-button>
+                  <a-button :type="valueDialog.byteLength === 4 ? 'primary' : 'outline'" size="small"
+                    @click="valueDialog.byteLength = 4">4 字节</a-button>
+                  <a-button :type="valueDialog.byteLength === 8 ? 'primary' : 'outline'" size="small"
+                    @click="valueDialog.byteLength = 8">8 字节</a-button>
+                </a-button-group>
+              </a-col>
+              <a-col :span="12" :sm="6" v-if="valueWordOrderOptions.length">
+                <div class="text-body-2 text-grey-darken-1 mb-1">
+                  字节 / 字序
+                </div>
+                <a-select v-model="valueDialog.wordOrder" :options="valueWordOrderOptions"
+                  :field-names="{ label: 'label', value: 'value' }" size="small" style="width: 100%" />
+              </a-col>
+            </a-row>
+            <a-table :columns="valueFormatColumns" :data="valueFormatData" size="small" :bordered="true">
+            </a-table>
+          </div>
+        </div>
+        <div class="dialog-footer" style="
+            display: flex;
+            justify-content: flex-end;
+            padding: 16px;
+            border-top: 1px solid #e8e8e8;
+          ">
+          <a-button type="primary" @click="valueDialog.visible = false">关闭</a-button>
+        </div>
+      </a-card>
+    </a-modal>
+
+    <!-- Help Drawer -->
+    <HelpDrawer v-model:visible="helpVisible" :channel-protocol="channelProtocol" />
+
+    <!-- OPC-UA Scanner -->
+    <OpcuaScanner v-model:visible="opcuaScannerVisible" :channel-id="channelId" :device-id="deviceId"
+      :device-config="deviceInfo?.config || {}" :existing-points="points"
+      @error="(message) => showMessage(message, 'error')" @info="(message) => showMessage(message, 'info')"
+      @points-added="handlePointsAdded" />
+  </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
-import { globalState, showMessage } from '../composables/useGlobalState'
-import request from '@/utils/request'
-import basePointTemplates from '@/utils/pointTemplates.json'
-import { sanitizeHtml } from '@/utils/sanitizeHtml'
 import {
-  IconArrowLeft, IconSearch, IconPlus, IconDelete, IconRefresh,
-  IconEdit, IconFile, IconBug, IconCheckCircle, IconClockCircle,
-  IconCloseCircle, IconScan, IconCopy, IconClose, IconThunderbolt,
-  IconTag, IconFolder, IconSend, IconQuestionCircle,
-} from '@arco-design/web-vue/es/icon'
-import { Message } from '@arco-design/web-vue'
-import HelpDrawer from '../components/HelpDrawer.vue'
-import OpcuaScanner from '../components/OpcuaScanner.vue'
-import BACnetScanner from '../components/BACnetScanner.vue'
-
+  ref,
+  reactive,
+  onMounted,
+  onUnmounted,
+  computed,
+  watch,
+  nextTick,
+} from "vue";
+import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
+import { globalState, showMessage } from "../composables/useGlobalState";
+import request from "@/utils/request";
+import basePointTemplates from "@/utils/pointTemplates.json";
+import { sanitizeHtml } from "@/utils/sanitizeHtml";
+import {
+  IconArrowLeft,
+  IconSearch,
+  IconPlus,
+  IconDelete,
+  IconRefresh,
+  IconEdit,
+  IconFile,
+  IconBug,
+  IconCheckCircle,
+  IconClockCircle,
+  IconCloseCircle,
+  IconScan,
+  IconCopy,
+  IconClose,
+  IconThunderbolt,
+  IconTag,
+  IconFolder,
+  IconSend,
+  IconQuestionCircle,
+} from "@arco-design/web-vue/es/icon";
+import { Message } from "@arco-design/web-vue";
+import HelpDrawer from "../components/HelpDrawer.vue";
+import OpcuaScanner from "../components/OpcuaScanner.vue";
+import BACnetScanner from "../components/BACnetScanner.vue";
 
 import {
-    baseWordOrderOptions,
-    baseParseTypeOptions,
-    getWordOrderOptionsForBytes,
-    filterParseTypesByBytes,
-    wordOrderToBackend,
-    reorderBytes,
-    parseByType,
-    applyFormula,
-    registersToBytes
-} from '@/utils/pointDecodeHelper'
+  baseWordOrderOptions,
+  baseParseTypeOptions,
+  getWordOrderOptionsForBytes,
+  filterParseTypesByBytes,
+  wordOrderToBackend,
+  reorderBytes,
+  parseByType,
+  applyFormula,
+  registersToBytes,
+} from "@/utils/pointDecodeHelper";
 
-const { locale } = useI18n()
-const currentLang = computed(() => (locale.value || 'zh').toString())
+const { locale } = useI18n();
+const currentLang = computed(() => (locale.value || "zh").toString());
 
-const route = useRoute()
-const router = useRouter()
-const points = ref([])
-const deviceInfo = ref(null)
-const loading = ref(false)
+const route = useRoute();
+const router = useRouter();
+const points = ref([]);
+const deviceInfo = ref(null);
+const loading = ref(false);
 
 const goBack = () => {
-  console.log('goBack function called')
+  console.log("goBack function called");
   // 使用router.push()返回上一页，更加可靠
-  router.push(`/channels/${channelId.value}/devices`)
-}
+  router.push(`/channels/${channelId.value}/devices`);
+};
 
-const channelId = computed(() => route.params.channelId)
-const deviceId = computed(() => route.params.deviceId)
+const channelId = computed(() => route.params.channelId);
+const deviceId = computed(() => route.params.deviceId);
 
 // Watch for route changes to refresh data
 watch([channelId, deviceId], () => {
-    fetchPoints()
-    fetchChannel()
-    fetchMetrics()
-})
+  fetchPoints();
+  fetchChannel();
+  fetchMetrics();
+});
 
 // Point Filtering & Selection
 const filters = reactive({
-    search: '',
-    quality: []
-})
+  search: "",
+  quality: [],
+});
 
 const selection = reactive({
-    selectedIds: [],
-    selectAll: false
-})
+  selectedIds: [],
+  selectAll: false,
+});
 
 // Help Drawer State
-const helpVisible = ref(false)
+const helpVisible = ref(false);
 
 // OPC-UA Scanner State
-const opcuaScannerVisible = ref(false)
+const opcuaScannerVisible = ref(false);
 
 const rowSelection = reactive({
-    type: 'checkbox',
-    showCheckedAll: true,
-    onlyCurrent: false,
-    selectedRowKeys: computed(() => selection.selectedIds),
-    onChange: (selectedRowKeys) => {
-        selection.selectedIds = selectedRowKeys
-        selection.selectAll = selectedRowKeys.length === filteredPoints.value.length
-    }
-})
+  type: "checkbox",
+  showCheckedAll: true,
+  onlyCurrent: false,
+  selectedRowKeys: computed(() => selection.selectedIds),
+  onChange: (selectedRowKeys) => {
+    selection.selectedIds = selectedRowKeys;
+    selection.selectAll =
+      selectedRowKeys.length === filteredPoints.value.length;
+  },
+});
 
 // Helper functions
 const formatValue = (val) => {
-    if (typeof val === 'number') return val.toFixed(2)
-    return val
-}
+  if (typeof val === "number") return val.toFixed(2);
+  return val;
+};
 
 const formatDate = (ts) => {
-    if (!ts) return 'N/A'
-    
-    try {
-        const date = new Date(ts)
-        // 检查日期是否有效
-        if (isNaN(date.getTime())) {
-            return 'N/A'
-        }
-        
-        const year = date.getFullYear()
-        const month = String(date.getMonth() + 1).padStart(2, '0')
-        const day = String(date.getDate()).padStart(2, '0')
-        const hours = String(date.getHours()).padStart(2, '0')
-        const minutes = String(date.getMinutes()).padStart(2, '0')
-        const seconds = String(date.getSeconds()).padStart(2, '0')
-        
-        return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
-    } catch (error) {
-        console.warn('Date formatting error:', error)
-        return 'N/A'
+  if (!ts) return "N/A";
+
+  try {
+    const date = new Date(ts);
+    // 检查日期是否有效
+    if (isNaN(date.getTime())) {
+      return "N/A";
     }
-}
+
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    const hours = String(date.getHours()).padStart(2, "0");
+    const minutes = String(date.getMinutes()).padStart(2, "0");
+    const seconds = String(date.getSeconds()).padStart(2, "0");
+
+    return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+  } catch (error) {
+    console.warn("Date formatting error:", error);
+    return "N/A";
+  }
+};
 
 const tableColumns = [
-    {
-        title: '点位ID',
-        dataIndex: 'id',
-        width: 120,
-        ellipsis: true,
-        tooltip: true
-    },
-    {
-        title: '点位名称',
-        dataIndex: 'name',
-        width: 150,
-        ellipsis: true,
-        tooltip: true
-    },
-    {
-        title: '读写权限',
-        slotName: 'readwrite',
-        width: 100,
-        ellipsis: true
-    },
-    {
-        title: '数值',
-        slotName: 'value',
-        width: 150,
-        ellipsis: true
-    },
-    {
-        title: '质量',
-        slotName: 'quality',
-        width: 140,
-        ellipsis: true
-    },
-    {
-        title: '时间戳',
-        slotName: 'timestamp',
-        width: 180,
-        ellipsis: true,
-        tooltip: true
-    },
-    {
-        title: '操作',
-        slotName: 'actions',
-        width: 260
-    }
-]
+  {
+    title: "点位ID",
+    dataIndex: "id",
+    width: 120,
+    ellipsis: true,
+    tooltip: true,
+  },
+  {
+    title: "点位名称",
+    dataIndex: "name",
+    width: 150,
+    ellipsis: true,
+    tooltip: true,
+  },
+  {
+    title: "读写权限",
+    slotName: "readwrite",
+    width: 100,
+    ellipsis: true,
+  },
+  {
+    title: "数值",
+    slotName: "value",
+    width: 150,
+    ellipsis: true,
+  },
+  {
+    title: "质量",
+    slotName: "quality",
+    width: 140,
+    ellipsis: true,
+  },
+  {
+    title: "时间戳",
+    slotName: "timestamp",
+    width: 180,
+    ellipsis: true,
+    tooltip: true,
+  },
+  {
+    title: "操作",
+    slotName: "actions",
+    width: 260,
+  },
+];
 
 const filteredPoints = computed(() => {
-    let result = points.value || []
-    
-    // Search filter
-    if (filters.search) {
-        const s = filters.search.toLowerCase()
-        result = result.filter(p => 
-            (p.id && p.id.toLowerCase().includes(s)) ||
-            (p.name && p.name.toLowerCase().includes(s)) ||
-            (p.address && String(p.address).toLowerCase().includes(s))
-        )
-    }
-    
-    // Quality filter
-    if (filters.quality && filters.quality.length > 0) {
-        result = result.filter(p => filters.quality.includes(p.quality))
-    }
-    
-    return result
-})
+  let result = points.value || [];
+
+  // Search filter
+  if (filters.search) {
+    const s = filters.search.toLowerCase();
+    result = result.filter(
+      (p) =>
+        (p.id && p.id.toLowerCase().includes(s)) ||
+        (p.name && p.name.toLowerCase().includes(s)) ||
+        (p.address && String(p.address).toLowerCase().includes(s)),
+    );
+  }
+
+  // Quality filter
+  if (filters.quality && filters.quality.length > 0) {
+    result = result.filter((p) => filters.quality.includes(p.quality));
+  }
+
+  return result;
+});
 
 const toggleSelectAll = (val) => {
-    if (val) {
-        selection.selectedIds = filteredPoints.value.map(p => p.id)
-    } else {
-        selection.selectedIds = []
-    }
-}
+  if (val) {
+    selection.selectedIds = filteredPoints.value.map((p) => p.id);
+  } else {
+    selection.selectedIds = [];
+  }
+};
 
 // Watch filteredPoints to update selectAll state if points change
-watch(filteredPoints, (newPoints) => {
+watch(
+  filteredPoints,
+  (newPoints) => {
     if (newPoints.length === 0) {
-        selection.selectAll = false
-        selection.selectedIds = []
+      selection.selectAll = false;
+      selection.selectedIds = [];
     } else {
-        // Update selection to only include visible points
-        selection.selectedIds = selection.selectedIds.filter(id => 
-            newPoints.some(p => p.id === id)
-        )
-        selection.selectAll = newPoints.length > 0 && selection.selectedIds.length === newPoints.length
+      // Update selection to only include visible points
+      selection.selectedIds = selection.selectedIds.filter((id) =>
+        newPoints.some((p) => p.id === id),
+      );
+      selection.selectAll =
+        newPoints.length > 0 &&
+        selection.selectedIds.length === newPoints.length;
     }
-}, { deep: true })
+  },
+  { deep: true },
+);
 
 // Watch selectedIds to update selectAll state
-watch(() => selection.selectedIds, (newIds) => {
+watch(
+  () => selection.selectedIds,
+  (newIds) => {
     if (filteredPoints.value.length === 0) {
-        selection.selectAll = false
+      selection.selectAll = false;
     } else {
-        selection.selectAll = newIds.length === filteredPoints.value.length
+      selection.selectAll = newIds.length === filteredPoints.value.length;
     }
-}, { deep: true })
+  },
+  { deep: true },
+);
 
 const confirmBatchDelete = () => {
-    if (selection.selectedIds.length === 0) return
-    
-    deleteDialog.isBatch = true
-    deleteDialog.batchCount = selection.selectedIds.length
-    deleteDialog.visible = true
-}
+  if (selection.selectedIds.length === 0) return;
+
+  deleteDialog.isBatch = true;
+  deleteDialog.batchCount = selection.selectedIds.length;
+  deleteDialog.visible = true;
+};
 
 // Write Dialog State
 const writeDialog = reactive({
-    visible: false,
-    deviceID: '',
-    pointID: '',
-    dataType: '',
-    valueNum: 0,
-    valueStr: '',
-    valueBool: false,
-    priority: 16, // Default priority
-    loading: false
-})
+  visible: false,
+  deviceID: "",
+  pointID: "",
+  dataType: "",
+  valueNum: 0,
+  valueStr: "",
+  valueBool: false,
+  priority: 16, // Default priority
+  loading: false,
+});
 
 // Point Dialog State (Add/Edit)
 // Load register offset from localStorage if it exists
 const loadRegisterOffset = () => {
-    try {
-        const savedOffset = localStorage.getItem('modbus_register_offset')
-        return savedOffset ? parseInt(savedOffset) : 0
-    } catch (e) {
-        console.error('Error loading register offset from localStorage:', e)
-        return 0
-    }
-}
+  try {
+    const savedOffset = localStorage.getItem("modbus_register_offset");
+    return savedOffset ? parseInt(savedOffset) : 0;
+  } catch (e) {
+    console.error("Error loading register offset from localStorage:", e);
+    return 0;
+  }
+};
 
 // Save register offset to localStorage
 const saveRegisterOffset = (offset) => {
-    try {
-        localStorage.setItem('modbus_register_offset', offset.toString())
-    } catch (e) {
-        console.error('Error saving register offset to localStorage:', e)
-    }
-}
+  try {
+    localStorage.setItem("modbus_register_offset", offset.toString());
+  } catch (e) {
+    console.error("Error saving register offset to localStorage:", e);
+  }
+};
 
 const pointDialog = reactive({
-    visible: false,
-    isEdit: false,
-    loading: false,
-    registerType: 'holding',
-    registerIndex: 1,
-    functionCode: 3,
-    bacnetType: 'AnalogInput',
-    bacnetInstance: 1,
-    dlt645DeviceAddr: '',
-    dlt645DataID: '',
-    byteLength: 4,
-    wordOrderOption: 'ABCD',
-    parseType: 'FLOAT32',
-    defaultValue: '',
-    registerOffset: loadRegisterOffset(),
-    form: {
-        id: '',
-        name: '',
-        address: '',
-        format: '',
-        datatype: 'float32',
-        readwrite: 'R',
-        unit: '',
-        scale: 1.0,
-        offset: 0.0,
-        read_formula: '',
-        write_formula: '',
-        read_formula_template: null,
-        write_formula_template: null
-    }
-})
+  visible: false,
+  isEdit: false,
+  loading: false,
+  registerType: "holding",
+  registerIndex: 1,
+  functionCode: 3,
+  bacnetType: "AnalogInput",
+  bacnetInstance: 1,
+  dlt645DeviceAddr: "",
+  dlt645DataID: "",
+  byteLength: 4,
+  wordOrderOption: "ABCD",
+  parseType: "FLOAT32",
+  defaultValue: "",
+  registerOffset: loadRegisterOffset(),
+  form: {
+    id: "",
+    name: "",
+    address: "",
+    format: "",
+    datatype: "float32",
+    readwrite: "R",
+    unit: "",
+    scale: 1.0,
+    offset: 0.0,
+    read_formula: "",
+    write_formula: "",
+    read_formula_template: null,
+    write_formula_template: null,
+  },
+});
 
 const datatypeOptions = [
-    'int16',
-    'uint16',
-    'int32',
-    'uint32',
-    'float32',
-    'float64',
-    'bool',
-    'string',
-    'WORD',
-    'DWORD',
-    'LWORD'
-]
+  "int16",
+  "uint16",
+  "int32",
+  "uint32",
+  "float32",
+  "float64",
+  "bool",
+  "string",
+  "WORD",
+  "DWORD",
+  "LWORD",
+];
 
-const formatPresets = [
-    {
-        id: 'Signed',
-        label: 'Signed (2 字节 / 1 寄存器)',
-        bytes: 2,
-        parseType: 'INT16',
-        wordOrder: 'AB',
-        datatype: 'int16'
-    },
-    {
-        id: 'Unsigned',
-        label: 'Unsigned (2 字节 / 1 寄存器)',
-        bytes: 2,
-        parseType: 'UINT16',
-        wordOrder: 'AB',
-        datatype: 'uint16'
-    },
-    {
-        id: 'Hex',
-        label: 'Hex (2 字节 / 1 寄存器)',
-        bytes: 2,
-        parseType: 'UINT16',
-        wordOrder: 'AB',
-        datatype: 'uint16'
-    },
-    {
-        id: 'Binary',
-        label: 'Binary (2 字节 / 1 寄存器)',
-        bytes: 2,
-        parseType: 'UINT16',
-        wordOrder: 'AB',
-        datatype: 'uint16'
-    },
-    {
-        id: 'LongABCD',
-        label: 'LongABCD (4 字节 / 2 寄存器)',
-        bytes: 4,
-        parseType: 'INT32',
-        wordOrder: 'ABCD',
-        datatype: 'int32'
-    },
-    {
-        id: 'LongCDAB',
-        label: 'LongCDAB (4 字节 / 2 寄存器)',
-        bytes: 4,
-        parseType: 'INT32',
-        wordOrder: 'CDAB',
-        datatype: 'int32'
-    },
-    {
-        id: 'LongBADC',
-        label: 'LongBADC (4 字节 / 2 寄存器)',
-        bytes: 4,
-        parseType: 'INT32',
-        wordOrder: 'BADC',
-        datatype: 'int32'
-    },
-    {
-        id: 'LongDCBA',
-        label: 'LongDCBA (4 字节 / 2 寄存器)',
-        bytes: 4,
-        parseType: 'INT32',
-        wordOrder: 'DCBA',
-        datatype: 'int32'
-    },
-    {
-        id: 'FloatABCD',
-        label: 'FloatABCD (4 字节 / 2 寄存器)',
-        bytes: 4,
-        parseType: 'FLOAT32',
-        wordOrder: 'ABCD',
-        datatype: 'float32'
-    },
-    {
-        id: 'FloatCDAB',
-        label: 'FloatCDAB (4 字节 / 2 寄存器)',
-        bytes: 4,
-        parseType: 'FLOAT32',
-        wordOrder: 'CDAB',
-        datatype: 'float32'
-    },
-    {
-        id: 'FloatBADC',
-        label: 'FloatBADC (4 字节 / 2 寄存器)',
-        bytes: 4,
-        parseType: 'FLOAT32',
-        wordOrder: 'BADC',
-        datatype: 'float32'
-    },
-    {
-        id: 'FloatDCBA',
-        label: 'FloatDCBA (4 字节 / 2 寄存器)',
-        bytes: 4,
-        parseType: 'FLOAT32',
-        wordOrder: 'DCBA',
-        datatype: 'float32'
-    },
-    {
-        id: 'DoubleABCDEFGH',
-        label: 'DoubleABCDEFGH (8 字节 / 4 寄存器)',
-        bytes: 8,
-        parseType: 'FLOAT64',
-        wordOrder: 'ABCD',
-        datatype: 'float64'
-    },
-    {
-        id: 'DoubleGHEFCDAB',
-        label: 'DoubleGHEFCDAB (8 字节 / 4 寄存器)',
-        bytes: 8,
-        parseType: 'FLOAT64',
-        wordOrder: 'CDAB',
-        datatype: 'float64'
-    },
-    {
-        id: 'DoubleBADCFEHG',
-        label: 'DoubleBADCFEHG (8 字节 / 4 寄存器)',
-        bytes: 8,
-        parseType: 'FLOAT64',
-        wordOrder: 'BADC',
-        datatype: 'float64'
-    },
-    {
-        id: 'DoubleHGFEDCBA',
-        label: 'DoubleHGFEDCBA (8 字节 / 4 寄存器)',
-        bytes: 8,
-        parseType: 'FLOAT64',
-        wordOrder: 'DCBA',
-        datatype: 'float64'
-    }
-]
+const formatPresets = ref([
+  {
+    id: "Signed",
+    label: "Signed (2 字节 / 1 寄存器)",
+    bytes: 2,
+    parseType: "INT16",
+    wordOrder: "AB",
+    datatype: "int16",
+  },
+  {
+    id: "Unsigned",
+    label: "Unsigned (2 字节 / 1 寄存器)",
+    bytes: 2,
+    parseType: "UINT16",
+    wordOrder: "AB",
+    datatype: "uint16",
+  },
+  {
+    id: "Hex",
+    label: "Hex (2 字节 / 1 寄存器)",
+    bytes: 2,
+    parseType: "UINT16",
+    wordOrder: "AB",
+    datatype: "uint16",
+  },
+  {
+    id: "Binary",
+    label: "Binary (2 字节 / 1 寄存器)",
+    bytes: 2,
+    parseType: "UINT16",
+    wordOrder: "AB",
+    datatype: "uint16",
+  },
+  {
+    id: "LongABCD",
+    label: "LongABCD (4 字节 / 2 寄存器)",
+    bytes: 4,
+    parseType: "INT32",
+    wordOrder: "ABCD",
+    datatype: "int32",
+  },
+  {
+    id: "LongCDAB",
+    label: "LongCDAB (4 字节 / 2 寄存器)",
+    bytes: 4,
+    parseType: "INT32",
+    wordOrder: "CDAB",
+    datatype: "int32",
+  },
+  {
+    id: "LongBADC",
+    label: "LongBADC (4 字节 / 2 寄存器)",
+    bytes: 4,
+    parseType: "INT32",
+    wordOrder: "BADC",
+    datatype: "int32",
+  },
+  {
+    id: "LongDCBA",
+    label: "LongDCBA (4 字节 / 2 寄存器)",
+    bytes: 4,
+    parseType: "INT32",
+    wordOrder: "DCBA",
+    datatype: "int32",
+  },
+  {
+    id: "FloatABCD",
+    label: "FloatABCD (4 字节 / 2 寄存器)",
+    bytes: 4,
+    parseType: "FLOAT32",
+    wordOrder: "ABCD",
+    datatype: "float32",
+  },
+  {
+    id: "FloatCDAB",
+    label: "FloatCDAB (4 字节 / 2 寄存器)",
+    bytes: 4,
+    parseType: "FLOAT32",
+    wordOrder: "CDAB",
+    datatype: "float32",
+  },
+  {
+    id: "FloatBADC",
+    label: "FloatBADC (4 字节 / 2 寄存器)",
+    bytes: 4,
+    parseType: "FLOAT32",
+    wordOrder: "BADC",
+    datatype: "float32",
+  },
+  {
+    id: "FloatDCBA",
+    label: "FloatDCBA (4 字节 / 2 寄存器)",
+    bytes: 4,
+    parseType: "FLOAT32",
+    wordOrder: "DCBA",
+    datatype: "float32",
+  },
+  {
+    id: "DoubleABCDEFGH",
+    label: "DoubleABCDEFGH (8 字节 / 4 寄存器)",
+    bytes: 8,
+    parseType: "FLOAT64",
+    wordOrder: "ABCD",
+    datatype: "float64",
+  },
+  {
+    id: "DoubleGHEFCDAB",
+    label: "DoubleGHEFCDAB (8 字节 / 4 寄存器)",
+    bytes: 8,
+    parseType: "FLOAT64",
+    wordOrder: "CDAB",
+    datatype: "float64",
+  },
+  {
+    id: "DoubleBADCFEHG",
+    label: "DoubleBADCFEHG (8 字节 / 4 寄存器)",
+    bytes: 8,
+    parseType: "FLOAT64",
+    wordOrder: "BADC",
+    datatype: "float64",
+  },
+  {
+    id: "DoubleHGFEDCBA",
+    label: "DoubleHGFEDCBA (8 字节 / 4 寄存器)",
+    bytes: 8,
+    parseType: "FLOAT64",
+    wordOrder: "DCBA",
+    datatype: "float64",
+  },
+]);
 
-const formatPresetSelected = ref(null)
-const recentFormatIds = ref([])
+const formatPresetSelected = ref("");
+const recentFormatIds = ref([]);
 
-const wordOrderOptions = baseWordOrderOptions
-const parseTypeOptions = baseParseTypeOptions
+const wordOrderOptions = baseWordOrderOptions;
+const parseTypeOptions = baseParseTypeOptions;
 
-const wordOrderOptionsForBytes = computed(() => getWordOrderOptionsForBytes(pointDialog.byteLength))
+const wordOrderOptionsForBytes = computed(() =>
+  getWordOrderOptionsForBytes(pointDialog.byteLength),
+);
 
-const filteredParseTypes = computed(() => filterParseTypesByBytes(pointDialog.byteLength))
+const filteredParseTypes = computed(() =>
+  filterParseTypesByBytes(pointDialog.byteLength),
+);
 
-const filteredFormatPresets = computed(() => formatPresets)
+
 
 const quickValidate = reactive({
-    visible: false,
-    rawHex: '',
-    expected: '',
-    previewHtml: '',
-    status: '',
-    registerValues: '',
-    registerBaseAddress: ''
-})
+  visible: false,
+  rawHex: "",
+  expected: "",
+  previewHtml: "",
+  status: "",
+  registerValues: "",
+  registerBaseAddress: "",
+});
 
 const templateDialog = reactive({
-    visible: false,
-    search: '',
-    templates: [...basePointTemplates],
-    runtimeTemplates: []
-})
+  visible: false,
+  search: "",
+  templates: [...basePointTemplates],
+  runtimeTemplates: [],
+});
 
 const allPointTemplates = computed(() => {
-    return [...templateDialog.templates, ...templateDialog.runtimeTemplates]
-})
+  return [...templateDialog.templates, ...templateDialog.runtimeTemplates];
+});
 
 const filteredPointTemplates = computed(() => {
-    const proto = channelProtocol.value
-    const key = (templateDialog.search || '').trim().toLowerCase()
-    return allPointTemplates.value.filter(tpl => {
-        if (tpl.protocol && tpl.protocol !== proto) {
-            return false
-        }
-        if (!key) return true
-        const text = `${tpl.name || ''} ${tpl.description || ''}`.toLowerCase()
-        return text.includes(key)
-    })
-})
+  const proto = channelProtocol.value;
+  const key = (templateDialog.search || "").trim().toLowerCase();
+  return allPointTemplates.value.filter((tpl) => {
+    if (tpl.protocol && tpl.protocol !== proto) {
+      return false;
+    }
+    if (!key) return true;
+    const text = `${tpl.name || ""} ${tpl.description || ""}`.toLowerCase();
+    return text.includes(key);
+  });
+});
 
 const formulaTemplates = [
-    { label: '线性缩放: v * 0.1', expr: 'v * 0.1' },
-    { label: '线性缩放: v / 10', expr: 'v / 10' },
-    { label: '温度转换: 摄氏转华氏 (v * 1.8 + 32)', expr: 'v * 1.8 + 32' },
-    { label: '位运算: 取第0位 (bit0)', expr: 'bitand(v,1) != 0' },
-    { label: '位运算: 右移2位 (v >> 2)', expr: 'v >> 2' },
-    { label: '高低字交换: 16位 (v >> 8 | (v & 0xFF) << 8)', expr: '(v >> 8) | ((v & 255) << 8)' }
-]
+  { label: "线性缩放: v * 0.1", expr: "v * 0.1" },
+  { label: "线性缩放: v / 10", expr: "v / 10" },
+  { label: "温度转换: 摄氏转华氏 (v * 1.8 + 32)", expr: "v * 1.8 + 32" },
+  { label: "位运算: 取第0位 (bit0)", expr: "bitand(v,1) != 0" },
+  { label: "位运算: 右移2位 (v >> 2)", expr: "v >> 2" },
+  {
+    label: "高低字交换: 16位 (v >> 8 | (v & 0xFF) << 8)",
+    expr: "(v >> 8) | ((v & 255) << 8)",
+  },
+];
 
 const formulaErrors = reactive({
-    read: '',
-    write: ''
-})
+  read: "",
+  write: "",
+});
 
 const helpDialog = reactive({
-    visible: false,
-    search: ''
-})
+  visible: false,
+  search: "",
+});
 
 const helpSections = [
-    {
-        id: 'protocol',
-        title: '协议解码示例',
-        items: [
-            {
-                title: 'Modbus 电压值 (寄存器值 * 0.1)',
-                desc: '寄存器保存的为整数 0.1V 步进的电压值，例如 2301 表示 230.1V，可通过读公式 v * 0.1 得到工程值。',
-                snippet: '读公式: v * 0.1'
-            },
-            {
-                title: 'BACnet 多状态量 (右移去掉状态位)',
-                desc: '某些多状态点高位为状态标志，低位为实际值，可以通过读公式 v >> 2 提取实际值。',
-                snippet: '读公式: v >> 2'
-            }
-        ]
-    },
-    {
-        id: 'syntax',
-        title: '公式语法说明',
-        items: [
-            {
-                title: '基本运算符',
-                desc: '支持 +, -, *, /, %, 括号 ()，以及按位运算符 & | ^ << >>。变量名统一为 v。',
-                snippet: '示例: (v - 4) * 0.5'
-            },
-            {
-                title: '比较与三元运算',
-                desc: '支持 >, >=, <, <=, ==, != 以及条件表达式 condition ? a : b，用于告警或状态映射。',
-                snippet: '示例: v > 0 ? 1 : 0'
-            }
-        ]
-    },
-    {
-        id: 'functions',
-        title: '常用函数库',
-        items: [
-            {
-                title: 'bitand / bitor / bitxor',
-                desc: '位与 / 位或 / 位异或，用于从状态字中提取和组合标志位。',
-                snippet: '示例: bitand(v, 4) != 0'
-            },
-            {
-                title: 'bitnot / bitshl / bitshr',
-                desc: '按位取反、左移、右移，对寄存器位进行操作。',
-                snippet: '示例: bitshr(v, 1)'
-            }
-        ]
-    },
-    {
-        id: 'faq',
-        title: 'FAQ 与实践建议',
-        items: [
-            {
-                title: '读公式与写公式如何配对',
-                desc: '通常读公式是从寄存器值到工程值，写公式则是工程值到寄存器值，例如读: v * 0.1，对应写: v / 0.1。',
-                snippet: '读: v * 0.1\n写: v / 0.1'
-            },
-            {
-                title: '公式与缩放比例如何选择',
-                desc: '建议优先使用公式描述复杂逻辑，Scale/Offset 只做简单线性换算，避免同一含义重复配置。',
-                snippet: ''
-            }
-        ]
-    }
-]
+  {
+    id: "protocol",
+    title: "协议解码示例",
+    items: [
+      {
+        title: "Modbus 电压值 (寄存器值 * 0.1)",
+        desc: "寄存器保存的为整数 0.1V 步进的电压值，例如 2301 表示 230.1V，可通过读公式 v * 0.1 得到工程值。",
+        snippet: "读公式: v * 0.1",
+      },
+      {
+        title: "BACnet 多状态量 (右移去掉状态位)",
+        desc: "某些多状态点高位为状态标志，低位为实际值，可以通过读公式 v >> 2 提取实际值。",
+        snippet: "读公式: v >> 2",
+      },
+    ],
+  },
+  {
+    id: "syntax",
+    title: "公式语法说明",
+    items: [
+      {
+        title: "基本运算符",
+        desc: "支持 +, -, *, /, %, 括号 ()，以及按位运算符 & | ^ << >>。变量名统一为 v。",
+        snippet: "示例: (v - 4) * 0.5",
+      },
+      {
+        title: "比较与三元运算",
+        desc: "支持 >, >=, <, <=, ==, != 以及条件表达式 condition ? a : b，用于告警或状态映射。",
+        snippet: "示例: v > 0 ? 1 : 0",
+      },
+    ],
+  },
+  {
+    id: "functions",
+    title: "常用函数库",
+    items: [
+      {
+        title: "bitand / bitor / bitxor",
+        desc: "位与 / 位或 / 位异或，用于从状态字中提取和组合标志位。",
+        snippet: "示例: bitand(v, 4) != 0",
+      },
+      {
+        title: "bitnot / bitshl / bitshr",
+        desc: "按位取反、左移、右移，对寄存器位进行操作。",
+        snippet: "示例: bitshr(v, 1)",
+      },
+    ],
+  },
+  {
+    id: "faq",
+    title: "FAQ 与实践建议",
+    items: [
+      {
+        title: "读公式与写公式如何配对",
+        desc: "通常读公式是从寄存器值到工程值，写公式则是工程值到寄存器值，例如读: v * 0.1，对应写: v / 0.1。",
+        snippet: "读: v * 0.1\n写: v / 0.1",
+      },
+      {
+        title: "公式与缩放比例如何选择",
+        desc: "建议优先使用公式描述复杂逻辑，Scale/Offset 只做简单线性换算，避免同一含义重复配置。",
+        snippet: "",
+      },
+    ],
+  },
+];
 
 const filteredHelpSections = computed(() => {
-    const key = (helpDialog.search || '').trim().toLowerCase()
-    if (!key) return helpSections
-    return helpSections
-        .map(section => {
-            const items = section.items.filter(item => {
-                const text = `${item.title} ${item.desc} ${item.snippet || ''}`.toLowerCase()
-                return text.includes(key)
-            })
-            return { ...section, items }
-        })
-        .filter(section => section.items.length > 0)
-})
+  const key = (helpDialog.search || "").trim().toLowerCase();
+  if (!key) return helpSections;
+  return helpSections
+    .map((section) => {
+      const items = section.items.filter((item) => {
+        const text =
+          `${item.title} ${item.desc} ${item.snippet || ""}`.toLowerCase();
+        return text.includes(key);
+      });
+      return { ...section, items };
+    })
+    .filter((section) => section.items.length > 0);
+});
 
 const copySnippet = (text) => {
-    if (!text) return
-    navigator.clipboard.writeText(text)
-        .then(() => {
-            showMessage('示例已复制到剪贴板', 'success')
-        })
-        .catch(() => {
-            showMessage('复制失败，请手动选择文本', 'warning')
-        })
-}
+  if (!text) return;
+  navigator.clipboard
+    .writeText(text)
+    .then(() => {
+      showMessage("示例已复制到剪贴板", "success");
+    })
+    .catch(() => {
+      showMessage("复制失败，请手动选择文本", "warning");
+    });
+};
 
 const openQuickValidate = () => {
-    quickValidate.visible = true
-    quickValidate.status = ''
-    quickValidate.previewHtml = ''
-    quickValidate.rawHex = ''
-    quickValidate.registerValues = ''
-    quickValidate.expected = ''
-    const addr = pointDialog.form.address
-    quickValidate.registerBaseAddress = typeof addr === 'string' ? addr : String(addr || '')
-}
+  quickValidate.visible = true;
+  quickValidate.status = "";
+  quickValidate.previewHtml = "";
+  quickValidate.rawHex = "";
+  quickValidate.registerValues = "";
+  quickValidate.expected = "";
+  const addr = pointDialog.form.address;
+  quickValidate.registerBaseAddress =
+    typeof addr === "string" ? addr : String(addr || "");
+};
 
 const runQuickValidate = () => {
-    let hex = (quickValidate.rawHex || '').replace(/[^0-9a-fA-F]/g, '')
-    if (!hex) {
-        const text = (quickValidate.registerValues || '').trim()
-        if (text) {
-            const parts = text.split(/[\s,]+/).filter(Boolean)
-            const regs = parts.map(p => {
-                if (p.toLowerCase().startsWith('0x')) {
-                    return parseInt(p, 16)
-                }
-                return parseInt(p, 10)
-            })
-            const bytes = registersToBytes(regs)
-            hex = bytes.map(b => b.toString(16).padStart(2, '0')).join('')
+  let hex = (quickValidate.rawHex || "").replace(/[^0-9a-fA-F]/g, "");
+  if (!hex) {
+    const text = (quickValidate.registerValues || "").trim();
+    if (text) {
+      const parts = text.split(/[\s,]+/).filter(Boolean);
+      const regs = parts.map((p) => {
+        if (p.toLowerCase().startsWith("0x")) {
+          return parseInt(p, 16);
         }
+        return parseInt(p, 10);
+      });
+      const bytes = registersToBytes(regs);
+      hex = bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
     }
-    if (!hex) {
-        quickValidate.previewHtml = sanitizeHtml('请输入有效的十六进制报文')
-        quickValidate.status = ''
-        return
-    }
-    const bytesNeeded = pointDialog.byteLength || 0
-    if (bytesNeeded > 0 && hex.length < bytesNeeded * 2) {
-        quickValidate.previewHtml = sanitizeHtml('报文长度不足，无法解析')
-        quickValidate.status = ''
-        return
-    }
-    const buf = []
-    for (let i = 0; i < hex.length; i += 2) {
-        const b = parseInt(hex.slice(i, i + 2), 16)
-        if (isNaN(b)) continue
-        buf.push(b)
-    }
-    const slice = bytesNeeded > 0 ? buf.slice(0, bytesNeeded) : buf
-    const reordered = reorderBytes(slice, pointDialog.byteLength, pointDialog.wordOrderOption)
-    const rawValue = parseByType(reordered, pointDialog.parseType)
-    const engineValue = applyFormula(rawValue, pointDialog.form.read_formula, pointDialog.form.scale, pointDialog.form.offset)
-    const valueStr = engineValue === undefined ? '解析失败' : String(engineValue)
-    const expectedInput = (quickValidate.expected || '').trim()
-    let expected = expectedInput
-    if (expectedInput) {
-        const parts = expectedInput.split(/\s+/)
-        expected = parts[parts.length - 1]
-    }
-    if (expected) {
-        const actualNum = Number(engineValue)
-        const expectedNum = Number(expected)
-        let pass = false
-        if (Number.isFinite(actualNum) && Number.isFinite(expectedNum)) {
-            pass = Math.abs(actualNum - expectedNum) < 1e-6
-        } else {
-            pass = String(engineValue) === expected
-        }
-        quickValidate.status = pass ? 'pass' : 'fail'
-        const diffHtml = highlightDiff(valueStr, expected)
-        const html = `实际: ${valueStr}<br/>期望: ${expected}<br/>差异: ${diffHtml}`
-        quickValidate.previewHtml = sanitizeHtml(html)
+  }
+  if (!hex) {
+    quickValidate.previewHtml = sanitizeHtml("请输入有效的十六进制报文");
+    quickValidate.status = "";
+    return;
+  }
+  const bytesNeeded = pointDialog.byteLength || 0;
+  if (bytesNeeded > 0 && hex.length < bytesNeeded * 2) {
+    quickValidate.previewHtml = sanitizeHtml("报文长度不足，无法解析");
+    quickValidate.status = "";
+    return;
+  }
+  const buf = [];
+  for (let i = 0; i < hex.length; i += 2) {
+    const b = parseInt(hex.slice(i, i + 2), 16);
+    if (isNaN(b)) continue;
+    buf.push(b);
+  }
+  const slice = bytesNeeded > 0 ? buf.slice(0, bytesNeeded) : buf;
+  const reordered = reorderBytes(
+    slice,
+    pointDialog.byteLength,
+    pointDialog.wordOrderOption,
+  );
+  const rawValue = parseByType(reordered, pointDialog.parseType);
+  const engineValue = applyFormula(
+    rawValue,
+    pointDialog.form.read_formula,
+    pointDialog.form.scale,
+    pointDialog.form.offset,
+  );
+  const valueStr = engineValue === undefined ? "解析失败" : String(engineValue);
+  const expectedInput = (quickValidate.expected || "").trim();
+  let expected = expectedInput;
+  if (expectedInput) {
+    const parts = expectedInput.split(/\s+/);
+    expected = parts[parts.length - 1];
+  }
+  if (expected) {
+    const actualNum = Number(engineValue);
+    const expectedNum = Number(expected);
+    let pass = false;
+    if (Number.isFinite(actualNum) && Number.isFinite(expectedNum)) {
+      pass = Math.abs(actualNum - expectedNum) < 1e-6;
     } else {
-        quickValidate.status = ''
-        quickValidate.previewHtml = sanitizeHtml(valueStr)
+      pass = String(engineValue) === expected;
     }
-}
+    quickValidate.status = pass ? "pass" : "fail";
+    const diffHtml = highlightDiff(valueStr, expected);
+    const html = `实际: ${valueStr}<br/>期望: ${expected}<br/>差异: ${diffHtml}`;
+    quickValidate.previewHtml = sanitizeHtml(html);
+  } else {
+    quickValidate.status = "";
+    quickValidate.previewHtml = sanitizeHtml(valueStr);
+  }
+};
 
 const highlightDiff = (actual, expected) => {
-    const a = String(actual)
-    const b = String(expected)
-    const len = Math.max(a.length, b.length)
-    let html = ''
-    for (let i = 0; i < len; i++) {
-        const ca = a[i] || ''
-        const cb = b[i] || ''
-        if (ca === cb) {
-            html += ca
-        } else {
-            html += `<span style="color: red; font-weight: 600">${ca || ' '}</span>`
-        }
+  const a = String(actual);
+  const b = String(expected);
+  const len = Math.max(a.length, b.length);
+  let html = "";
+  for (let i = 0; i < len; i++) {
+    const ca = a[i] || "";
+    const cb = b[i] || "";
+    if (ca === cb) {
+      html += ca;
+    } else {
+      html += `<span style="color: red; font-weight: 600">${ca || " "}</span>`;
     }
-    return html
-}
+  }
+  return html;
+};
 
 const updateRecentFormats = (id) => {
-    if (!id) {
-        return
-    }
-    const list = recentFormatIds.value.filter(x => x !== id)
-    list.unshift(id)
-    recentFormatIds.value = list.slice(0, 2)
-}
+  if (!id) {
+    return;
+  }
+  const list = recentFormatIds.value.filter((x) => x !== id);
+  list.unshift(id);
+  recentFormatIds.value = list.slice(0, 2);
+};
 
 const presetIdToFormat = (id) => {
-    if (!id) return ''
-    if (id === 'Hex') return 'hex'
-    if (id === 'Binary') return 'binary'
-    return id
-}
+  if (!id) return "";
+  if (id === "Hex") return "hex";
+  if (id === "Binary") return "binary";
+  return id;
+};
 
 const inferPresetFromPoint = (p) => {
-    if (!p) return null
-    const dt = (p.datatype || '').toLowerCase()
-    const fmt = (p.format || '').toLowerCase()
-    const wo = (p.word_order || '').toUpperCase()
+  if (!p) return null;
+  const dt = (p.datatype || "").toLowerCase();
+  const fmt = (p.format || "").toLowerCase();
+  const wo = (p.word_order || "").toUpperCase();
 
-    if (fmt === 'hex') return 'Hex'
-    if (fmt === 'binary') return 'Binary'
+  if (fmt === "hex") return "Hex";
+  if (fmt === "binary") return "Binary";
 
-    if (dt === 'int16') return 'Signed'
-    if (dt === 'uint16') return 'Unsigned'
+  if (dt === "int16") return "Signed";
+  if (dt === "uint16") return "Unsigned";
 
-    if (dt === 'int32') {
-        if (wo === 'CDAB') return 'LongCDAB'
-        if (wo === 'BADC') return 'LongBADC'
-        if (wo === 'DCBA') return 'LongDCBA'
-        return 'LongABCD'
-    }
+  if (dt === "int32") {
+    if (wo === "CDAB") return "LongCDAB";
+    if (wo === "BADC") return "LongBADC";
+    if (wo === "DCBA") return "LongDCBA";
+    return "LongABCD";
+  }
 
-    if (dt === 'float32') {
-        if (wo === 'CDAB') return 'FloatCDAB'
-        if (wo === 'BADC') return 'FloatBADC'
-        if (wo === 'DCBA') return 'FloatDCBA'
-        return 'FloatABCD'
-    }
+  if (dt === "float32") {
+    if (wo === "CDAB") return "FloatCDAB";
+    if (wo === "BADC") return "FloatBADC";
+    if (wo === "DCBA") return "FloatDCBA";
+    return "FloatABCD";
+  }
 
-    if (dt === 'float64') {
-        if (wo === 'CDAB') return 'DoubleGHEFCDAB'
-        if (wo === 'BADC') return 'DoubleBADCFEHG'
-        if (wo === 'DCBA') return 'DoubleHGFEDCBA'
-        return 'DoubleABCDEFGH'
-    }
+  if (dt === "float64") {
+    if (wo === "CDAB") return "DoubleGHEFCDAB";
+    if (wo === "BADC") return "DoubleBADCFEHG";
+    if (wo === "DCBA") return "DoubleHGFEDCBA";
+    return "DoubleABCDEFGH";
+  }
 
-    return null
-}
+  return null;
+};
 
-const onSelectFormatPreset = (id) => {
-    if (!id) {
-        return
-    }
-    const preset = formatPresets.find(p => p.id === id)
-    if (!preset) {
-        return
-    }
-    pointDialog.byteLength = preset.bytes
-    pointDialog.wordOrderOption = preset.wordOrder
-    pointDialog.parseType = preset.parseType
-    pointDialog.form.datatype = preset.datatype
-    pointDialog.form.format = presetIdToFormat(id)
-    updateRecentFormats(id)
-}
+const onSelectFormatPreset = (value) => {
+  if (!value) {
+    return;
+  }
+  const preset = formatPresets.value.find((p) => p.id === value);
+  if (!preset) {
+    return;
+  }
+  pointDialog.byteLength = preset.bytes;
+  pointDialog.wordOrderOption = preset.wordOrder;
+  pointDialog.parseType = preset.parseType;
+  pointDialog.form.datatype = preset.datatype;
+  pointDialog.form.format = presetIdToFormat(value);
+  updateRecentFormats(value);
+};
 
 const toggleRecentFormats = () => {
-    if (recentFormatIds.value.length === 0) {
-        return
-    }
-    let target = recentFormatIds.value[0]
-    if (formatPresetSelected.value === recentFormatIds.value[0] && recentFormatIds.value[1]) {
-        target = recentFormatIds.value[1]
-    }
-    formatPresetSelected.value = target
-    onSelectFormatPreset(target)
-}
+  if (recentFormatIds.value.length === 0) {
+    return;
+  }
+  let target = recentFormatIds.value[0];
+  if (
+    formatPresetSelected.value === recentFormatIds.value[0] &&
+    recentFormatIds.value[1]
+  ) {
+    target = recentFormatIds.value[1];
+  }
+  formatPresetSelected.value = target;
+  onSelectFormatPreset(target);
+};
 
 const openTemplateDialog = () => {
-    templateDialog.visible = true
-}
+  templateDialog.visible = true;
+};
 
 const applyTemplate = (tpl) => {
-    if (!tpl) return
-    const name = tpl.name || ''
-    pointDialog.form.name = name
-    pointDialog.form.datatype = tpl.datatype || pointDialog.form.datatype
-    pointDialog.form.unit = tpl.unit || ''
-    pointDialog.form.readwrite = tpl.readwrite || 'R'
-    pointDialog.form.read_formula = tpl.readFormula || ''
-    pointDialog.form.write_formula = tpl.writeFormula || ''
-    pointDialog.byteLength = tpl.byteLength || pointDialog.byteLength
-    pointDialog.wordOrderOption = tpl.wordOrder || pointDialog.wordOrderOption
-    pointDialog.parseType = tpl.parseType || pointDialog.parseType
-    pointDialog.defaultValue = tpl.defaultValue !== undefined ? String(tpl.defaultValue) : ''
-    pointDialog.form.word_order = wordOrderToBackend(pointDialog.wordOrderOption)
-    validateFormula('read')
-    validateFormula('write')
-    templateDialog.visible = false
-}
+  if (!tpl) return;
+  const name = tpl.name || "";
+  pointDialog.form.name = name;
+  pointDialog.form.datatype = tpl.datatype || pointDialog.form.datatype;
+  pointDialog.form.unit = tpl.unit || "";
+  pointDialog.form.readwrite = tpl.readwrite || "R";
+  pointDialog.form.read_formula = tpl.readFormula || "";
+  pointDialog.form.write_formula = tpl.writeFormula || "";
+  pointDialog.byteLength = tpl.byteLength || pointDialog.byteLength;
+  pointDialog.wordOrderOption = tpl.wordOrder || pointDialog.wordOrderOption;
+  pointDialog.parseType = tpl.parseType || pointDialog.parseType;
+  pointDialog.defaultValue =
+    tpl.defaultValue !== undefined ? String(tpl.defaultValue) : "";
+  pointDialog.form.word_order = wordOrderToBackend(pointDialog.wordOrderOption);
+  validateFormula("read");
+  validateFormula("write");
+  templateDialog.visible = false;
+};
 
 const copyTemplate = (tpl) => {
-    if (!tpl) return
-    const text = JSON.stringify(tpl, null, 2)
-    navigator.clipboard.writeText(text)
-        .then(() => {
-            showMessage('模板配置已复制到剪贴板', 'success')
-        })
-        .catch(() => {
-            showMessage('复制失败，请手动选择文本', 'warning')
-        })
-}
+  if (!tpl) return;
+  const text = JSON.stringify(tpl, null, 2);
+  navigator.clipboard
+    .writeText(text)
+    .then(() => {
+      showMessage("模板配置已复制到剪贴板", "success");
+    })
+    .catch(() => {
+      showMessage("复制失败，请手动选择文本", "warning");
+    });
+};
 
 const saveCurrentAsTemplate = () => {
-    if (quickValidate.status !== 'pass') return
-    const tpl = {
-        id: `custom_${Date.now()}`,
-        protocol: channelProtocol.value,
-        name: pointDialog.form.name || '自定义模板',
-        datatype: pointDialog.form.datatype,
-        byteLength: pointDialog.byteLength,
-        wordOrder: pointDialog.wordOrderOption,
-        parseType: pointDialog.parseType,
-        unit: pointDialog.form.unit,
-        readFormula: pointDialog.form.read_formula,
-        writeFormula: pointDialog.form.write_formula,
-        defaultValue: pointDialog.defaultValue,
-        readwrite: pointDialog.form.readwrite,
-        description: '通过快速验证生成的自定义模板'
-    }
-    templateDialog.runtimeTemplates.push(tpl)
-    showMessage('当前配置已保存为本地模板(会话内有效)', 'success')
-}
+  if (quickValidate.status !== "pass") return;
+  const tpl = {
+    id: `custom_${Date.now()}`,
+    protocol: channelProtocol.value,
+    name: pointDialog.form.name || "自定义模板",
+    datatype: pointDialog.form.datatype,
+    byteLength: pointDialog.byteLength,
+    wordOrder: pointDialog.wordOrderOption,
+    parseType: pointDialog.parseType,
+    unit: pointDialog.form.unit,
+    readFormula: pointDialog.form.read_formula,
+    writeFormula: pointDialog.form.write_formula,
+    defaultValue: pointDialog.defaultValue,
+    readwrite: pointDialog.form.readwrite,
+    description: "通过快速验证生成的自定义模板",
+  };
+  templateDialog.runtimeTemplates.push(tpl);
+  showMessage("当前配置已保存为本地模板(会话内有效)", "success");
+};
 
 const validateFormula = (type) => {
-    const val = type === 'read' ? (pointDialog.form.read_formula || '') : (pointDialog.form.write_formula || '')
-    const target = type === 'read' ? 'read' : 'write'
-    if (!val) {
-        formulaErrors[target] = ''
-        return
-    }
-    const allowed = /^[0-9vV\+\-\*\/%\&\|\^\<\>\(\)\?\:\s\.]+$/
-    if (!allowed.test(val)) {
-        formulaErrors[target] = '仅允许使用数字、v、运算符和括号'
-        return
-    }
-    let balance = 0
-    for (let i = 0; i < val.length; i++) {
-        if (val[i] === '(') balance++
-        if (val[i] === ')') balance--
-        if (balance < 0) break
-    }
-    if (balance !== 0) {
-        formulaErrors[target] = '括号不匹配'
-        return
-    }
-    formulaErrors[target] = ''
-}
+  const val =
+    type === "read"
+      ? pointDialog.form.read_formula || ""
+      : pointDialog.form.write_formula || "";
+  const target = type === "read" ? "read" : "write";
+  if (!val) {
+    formulaErrors[target] = "";
+    return;
+  }
+  const allowed = /^[0-9vV\+\-\*\/%\&\|\^\<\>\(\)\?\:\s\.]+$/;
+  if (!allowed.test(val)) {
+    formulaErrors[target] = "仅允许使用数字、v、运算符和括号";
+    return;
+  }
+  let balance = 0;
+  for (let i = 0; i < val.length; i++) {
+    if (val[i] === "(") balance++;
+    if (val[i] === ")") balance--;
+    if (balance < 0) break;
+  }
+  if (balance !== 0) {
+    formulaErrors[target] = "括号不匹配";
+    return;
+  }
+  formulaErrors[target] = "";
+};
 
 const onSelectFormulaTemplate = (type) => {
-    if (type === 'read') {
-        const tpl = formulaTemplates.find(t => t.expr === pointDialog.form.read_formula_template)
-        if (tpl) {
-            pointDialog.form.read_formula = tpl.expr
-            validateFormula('read')
-        }
-    } else {
-        const tpl = formulaTemplates.find(t => t.expr === pointDialog.form.write_formula_template)
-        if (tpl) {
-            pointDialog.form.write_formula = tpl.expr
-            validateFormula('write')
-        }
+  if (type === "read") {
+    const tpl = formulaTemplates.find(
+      (t) => t.expr === pointDialog.form.read_formula_template,
+    );
+    if (tpl) {
+      pointDialog.form.read_formula = tpl.expr;
+      validateFormula("read");
     }
-}
+  } else {
+    const tpl = formulaTemplates.find(
+      (t) => t.expr === pointDialog.form.write_formula_template,
+    );
+    if (tpl) {
+      pointDialog.form.write_formula = tpl.expr;
+      validateFormula("write");
+    }
+  }
+};
 
 const registerTypes = [
-    { title: 'Coils (outputs) - 01', value: 'coil' },
-    { title: 'Discrete Inputs - 02', value: 'discrete' },
-    { title: 'Input Registers - 04', value: 'input' },
-    { title: 'Holding Registers - 03', value: 'holding' }
-]
+  { title: "Coils (outputs) - 01", value: "coil" },
+  { title: "Discrete Inputs - 02", value: "discrete" },
+  { title: "Input Registers - 04", value: "input" },
+  { title: "Holding Registers - 03", value: "holding" },
+];
 
-const registerIndexError = ref('')
-const registerOffsetError = ref('')
+const registerIndexError = ref("");
+const registerOffsetError = ref("");
 
 const getRegisterIndexMin = () => {
-    // Get start_address from device config
-    const startAddress = deviceInfo.value?.config?.start_address || deviceInfo.value?.config?.address_base || 0
-    return startAddress
-}
+  // Get start_address from device config
+  const startAddress =
+    deviceInfo.value?.config?.start_address ||
+    deviceInfo.value?.config?.address_base ||
+    0;
+  return startAddress;
+};
 
 const getRegisterIndexMax = () => {
-    // Get start_address from device config
-    const startAddress = deviceInfo.value?.config?.start_address || deviceInfo.value?.config?.address_base || 0
-    // PDU address max is 65535, so UI display address max is start_address + 65535
-    return startAddress + 65535
-}
+  // Get start_address from device config
+  const startAddress =
+    deviceInfo.value?.config?.start_address ||
+    deviceInfo.value?.config?.address_base ||
+    0;
+  // PDU address max is 65535, so UI display address max is start_address + 65535
+  return startAddress + 65535;
+};
 
 const validateRegisterIndex = () => {
-    const idx = parseInt(pointDialog.registerIndex) || 0
-    const min = getRegisterIndexMin()
-    const max = getRegisterIndexMax()
-    
-    if (idx < min || idx > max) {
-        registerIndexError.value = `寄存器索引必须在 ${min} 到 ${max} 之间`
-    } else {
-        registerIndexError.value = ''
-    }
-}
+  const idx = parseInt(pointDialog.registerIndex) || 0;
+  const min = getRegisterIndexMin();
+  const max = getRegisterIndexMax();
+
+  if (idx < min || idx > max) {
+    registerIndexError.value = `寄存器索引必须在 ${min} 到 ${max} 之间`;
+  } else {
+    registerIndexError.value = "";
+  }
+};
 
 const validateRegisterOffset = () => {
-    const offset = parseInt(pointDialog.registerOffset) || 0
-    if (offset < 0 || offset > 9999) {
-        registerOffsetError.value = '起始偏移量必须在 0 到 9999 之间'
-    } else {
-        registerOffsetError.value = ''
-        saveRegisterOffset(offset)
-    }
-}
+  const offset = parseInt(pointDialog.registerOffset) || 0;
+  if (offset < 0 || offset > 9999) {
+    registerOffsetError.value = "起始偏移量必须在 0 到 9999 之间";
+  } else {
+    registerOffsetError.value = "";
+    saveRegisterOffset(offset);
+  }
+};
 
 const updateAddress = () => {
-    const idx = parseInt(pointDialog.registerIndex) || 0
-    const offset = parseInt(pointDialog.registerOffset) || 0
-    let address = 0
-    
-    // Get start_address from device config
-    const startAddress = deviceInfo.value?.config?.start_address || deviceInfo.value?.config?.address_base || 0
-    
-    // Validate input address
-    if (idx < startAddress) {
-        registerIndexError.value = `地址不能小于基准地址 ${startAddress}`
-        return
-    }
-    
-    // Calculate PDU 0-based address
-    address = idx - startAddress + offset
-    
-    // Validate PDU address range
-    if (address < 0 || address > 65535) {
-        registerIndexError.value = 'PDU地址必须在 0 到 65535 之间'
-        return
-    }
-    
-    registerIndexError.value = ''
-    pointDialog.form.address = address.toString()
-}
+  const idx = parseInt(pointDialog.registerIndex) || 0;
+  const offset = parseInt(pointDialog.registerOffset) || 0;
+  let address = 0;
+
+  // Get start_address from device config
+  const startAddress =
+    deviceInfo.value?.config?.start_address ||
+    deviceInfo.value?.config?.address_base ||
+    0;
+
+  // Validate input address
+  if (idx < startAddress) {
+    registerIndexError.value = `地址不能小于基准地址 ${startAddress}`;
+    return;
+  }
+
+  // Calculate PDU 0-based address
+  address = idx - startAddress + offset;
+
+  // Validate PDU address range
+  if (address < 0 || address > 65535) {
+    registerIndexError.value = "PDU地址必须在 0 到 65535 之间";
+    return;
+  }
+
+  registerIndexError.value = "";
+  pointDialog.form.address = address.toString();
+};
 
 const updateBACnetAddress = () => {
-	pointDialog.form.address = `${pointDialog.bacnetType}:${pointDialog.bacnetInstance}`
-}
+  pointDialog.form.address = `${pointDialog.bacnetType}:${pointDialog.bacnetInstance}`;
+};
 
 const updateDLT645Address = () => {
-    if (pointDialog.dlt645DeviceAddr && pointDialog.dlt645DataID) {
-        pointDialog.form.address = `${pointDialog.dlt645DeviceAddr}#${pointDialog.dlt645DataID}`
-    } else {
-        pointDialog.form.address = ''
-    }
-}
+  if (pointDialog.dlt645DeviceAddr && pointDialog.dlt645DataID) {
+    pointDialog.form.address = `${pointDialog.dlt645DeviceAddr}#${pointDialog.dlt645DataID}`;
+  } else {
+    pointDialog.form.address = "";
+  }
+};
 
 const parseAddressToUI = (addrStr) => {
-	if (channelProtocol.value.startsWith('modbus')) {
-		const addr = parseInt(addrStr)
-		if (isNaN(addr)) return
+  if (channelProtocol.value.startsWith("modbus")) {
+    const addr = parseInt(addrStr);
+    if (isNaN(addr)) return;
 
-		// Get start_address from device config
-		const startAddress = deviceInfo.value?.config?.start_address || deviceInfo.value?.config?.address_base || 0
-		
-		// Calculate UI display address
-		const displayAddress = addr + startAddress
-		
-		// Set register type and function code
-		pointDialog.registerType = 'holding'
-		pointDialog.registerIndex = displayAddress
-		pointDialog.functionCode = 3
-	} else if (channelProtocol.value === 'bacnet-ip') {
-		const parts = addrStr.split(':')
-		if (parts.length === 2) {
-			pointDialog.bacnetType = parts[0]
-			pointDialog.bacnetInstance = parseInt(parts[1]) || 0
-		}
-	} else if (channelProtocol.value === 'dlt645') {
-        const parts = addrStr.split('#')
-        if (parts.length === 2) {
-            pointDialog.dlt645DeviceAddr = parts[0]
-            pointDialog.dlt645DataID = parts[1]
-        }
+    // Get start_address from device config
+    const startAddress =
+      deviceInfo.value?.config?.start_address ||
+      deviceInfo.value?.config?.address_base ||
+      0;
+
+    // Calculate UI display address
+    const displayAddress = addr + startAddress;
+
+    // Set register type and function code
+    pointDialog.registerType = "holding";
+    pointDialog.registerIndex = displayAddress;
+    pointDialog.functionCode = 3;
+  } else if (channelProtocol.value === "bacnet-ip") {
+    const parts = addrStr.split(":");
+    if (parts.length === 2) {
+      pointDialog.bacnetType = parts[0];
+      pointDialog.bacnetInstance = parseInt(parts[1]) || 0;
     }
-}
+  } else if (channelProtocol.value === "dlt645") {
+    const parts = addrStr.split("#");
+    if (parts.length === 2) {
+      pointDialog.dlt645DeviceAddr = parts[0];
+      pointDialog.dlt645DataID = parts[1];
+    }
+  }
+};
 
 // Delete Dialog State
 const deleteDialog = reactive({
-	visible: false,
-	point: null,
-	loading: false,
-    isBatch: false,
-    batchCount: 0
-})
+  visible: false,
+  point: null,
+  loading: false,
+  isBatch: false,
+  batchCount: 0,
+});
 
 const openAddDialog = () => {
-	pointDialog.isEdit = false
-	pointDialog.form = {
-		id: '',
-		name: '',
-		address: '',
-        format: '',
-		datatype: 'float32',
-		readwrite: 'R',
-		unit: '',
-		scale: 1.0,
-		offset: 0.0,
-        read_formula: '',
-        write_formula: '',
-        read_formula_template: null,
-        write_formula_template: null
-	}
-	
-	// Defaults
-	pointDialog.registerType = 'holding'
-	pointDialog.registerIndex = 1
-	pointDialog.functionCode = 3
-	pointDialog.bacnetType = 'AnalogInput'
-	pointDialog.bacnetInstance = 1
-    pointDialog.dlt645DeviceAddr = ''
-    pointDialog.dlt645DataID = ''
-    pointDialog.byteLength = 4
-    pointDialog.wordOrderOption = 'ABCD'
-    pointDialog.parseType = 'FLOAT32'
-    pointDialog.defaultValue = ''
-	
-	if (channelProtocol.value.startsWith('modbus')) {
-		// Get start_address from device config
-		const startAddress = deviceInfo.value?.config?.start_address || deviceInfo.value?.config?.address_base || 0
-		// Set default address based on start_address
-		pointDialog.form.address = startAddress.toString()
-		// Set register index based on start_address
-		pointDialog.registerIndex = startAddress
-	} else if (channelProtocol.value === 'bacnet-ip') {
-		pointDialog.form.address = 'AnalogInput:1'
-	} else if (channelProtocol.value === 'dlt645') {
-        if (deviceInfo.value && deviceInfo.value.config) {
-            const addr = deviceInfo.value.config.station_address || deviceInfo.value.config.address || ''
-            if (addr) {
-                pointDialog.dlt645DeviceAddr = addr
-                // Pre-fill a common data ID or leave empty
-                pointDialog.dlt645DataID = '02-01-01-00' // Voltage A
-                updateDLT645Address()
-            }
-        }
+  pointDialog.isEdit = false;
+  pointDialog.form = {
+    id: "",
+    name: "",
+    address: "",
+    format: "",
+    datatype: "float32",
+    readwrite: "R",
+    unit: "",
+    scale: 1.0,
+    offset: 0.0,
+    read_formula: "",
+    write_formula: "",
+    read_formula_template: null,
+    write_formula_template: null,
+  };
+
+  // Defaults
+  pointDialog.registerType = "holding";
+  pointDialog.registerIndex = 1;
+  pointDialog.functionCode = 3;
+  pointDialog.bacnetType = "AnalogInput";
+  pointDialog.bacnetInstance = 1;
+  pointDialog.dlt645DeviceAddr = "";
+  pointDialog.dlt645DataID = "";
+  pointDialog.byteLength = 4;
+  pointDialog.wordOrderOption = "ABCD";
+  pointDialog.parseType = "FLOAT32";
+  pointDialog.defaultValue = "";
+
+  if (channelProtocol.value.startsWith("modbus")) {
+    // Get start_address from device config
+    const startAddress =
+      deviceInfo.value?.config?.start_address ||
+      deviceInfo.value?.config?.address_base ||
+      0;
+    // Set default address based on start_address
+    pointDialog.form.address = startAddress.toString();
+    // Set register index based on start_address
+    pointDialog.registerIndex = startAddress;
+  } else if (channelProtocol.value === "bacnet-ip") {
+    pointDialog.form.address = "AnalogInput:1";
+  } else if (channelProtocol.value === "dlt645") {
+    if (deviceInfo.value && deviceInfo.value.config) {
+      const addr =
+        deviceInfo.value.config.station_address ||
+        deviceInfo.value.config.address ||
+        "";
+      if (addr) {
+        pointDialog.dlt645DeviceAddr = addr;
+        // Pre-fill a common data ID or leave empty
+        pointDialog.dlt645DataID = "02-01-01-00"; // Voltage A
+        updateDLT645Address();
+      }
     }
-	
-	pointDialog.visible = true
-}
+  }
+
+  pointDialog.visible = true;
+};
 
 const openEditDialog = (point) => {
-    pointDialog.isEdit = true
-    
-    // Try to find full config from deviceInfo if available
-    if (deviceInfo.value && deviceInfo.value.points) {
-        const fullPoint = deviceInfo.value.points.find(p => p.id === point.id)
-        if (fullPoint) {
-            pointDialog.form = { ...fullPoint }
-            if (pointDialog.form.scale === undefined) pointDialog.form.scale = 1.0
-            if (pointDialog.form.offset === undefined) pointDialog.form.offset = 0.0
-            if (pointDialog.form.read_formula === undefined) pointDialog.form.read_formula = ''
-            if (pointDialog.form.write_formula === undefined) pointDialog.form.write_formula = ''
-        } else {
-            pointDialog.form = {
-                ...point,
-                scale: 1.0,
-                offset: 0.0,
-                read_formula: '',
-                write_formula: '',
-                read_formula_template: null,
-                write_formula_template: null
-            }
-        }
-    } else {
-        pointDialog.form = {
-            ...point,
-            scale: 1.0,
-            offset: 0.0,
-            read_formula: '',
-            write_formula: '',
-            read_formula_template: null,
-            write_formula_template: null
-        }
-    }
-    
-    if (pointDialog.form.address) {
-        parseAddressToUI(pointDialog.form.address)
-    }
-    
-    // 加载register_type和function_code
-    if (pointDialog.form.register_type) {
-        pointDialog.registerType = pointDialog.form.register_type
-    }
-    if (pointDialog.form.function_code) {
-        pointDialog.functionCode = pointDialog.form.function_code
-    } else {
-        // 根据registerType设置默认functionCode
-        const typeToCode = { 'coil': 1, 'discrete': 2, 'input': 4, 'holding': 3 }
-        pointDialog.functionCode = typeToCode[pointDialog.registerType] || 3
-    }
-    
-    const dt = (pointDialog.form.datatype || '').toLowerCase()
-    if (dt === 'int16' || dt === 'uint16' || dt === 'bool' || dt === 'word') {
-        pointDialog.byteLength = 2
-    } else if (dt === 'int32' || dt === 'uint32' || dt === 'float32' || dt === 'dword' || dt === 'lword') {
-        pointDialog.byteLength = 4
-    } else if (dt === 'float64') {
-        pointDialog.byteLength = 8
-    }
-    const wo = (pointDialog.form.word_order || '').toUpperCase()
-    if (pointDialog.byteLength === 2) {
-        if (wo === 'DCBA') {
-            pointDialog.wordOrderOption = 'BA'
-        } else {
-            pointDialog.wordOrderOption = 'AB'
-        }
-    } else if (wo) {
-        pointDialog.wordOrderOption = wo
-    }
+  pointDialog.isEdit = true;
 
-    const presetId = inferPresetFromPoint(pointDialog.form)
-    formatPresetSelected.value = presetId
+  // Try to find full config from deviceInfo if available
+  if (deviceInfo.value && deviceInfo.value.points) {
+    const fullPoint = deviceInfo.value.points.find((p) => p.id === point.id);
+    if (fullPoint) {
+      pointDialog.form = { ...fullPoint };
+      if (pointDialog.form.scale === undefined) pointDialog.form.scale = 1.0;
+      if (pointDialog.form.offset === undefined) pointDialog.form.offset = 0.0;
+      if (pointDialog.form.read_formula === undefined)
+        pointDialog.form.read_formula = "";
+      if (pointDialog.form.write_formula === undefined)
+        pointDialog.form.write_formula = "";
+    } else {
+      pointDialog.form = {
+        ...point,
+        scale: 1.0,
+        offset: 0.0,
+        read_formula: "",
+        write_formula: "",
+        read_formula_template: null,
+        write_formula_template: null,
+      };
+    }
+  } else {
+    pointDialog.form = {
+      ...point,
+      scale: 1.0,
+      offset: 0.0,
+      read_formula: "",
+      write_formula: "",
+      read_formula_template: null,
+      write_formula_template: null,
+    };
+  }
 
-    pointDialog.visible = true
-}
+  if (pointDialog.form.address) {
+    parseAddressToUI(pointDialog.form.address);
+  }
+
+  // 加载register_type和function_code
+  if (pointDialog.form.register_type) {
+    pointDialog.registerType = pointDialog.form.register_type;
+  }
+  if (pointDialog.form.function_code) {
+    pointDialog.functionCode = pointDialog.form.function_code;
+  } else {
+    // 根据registerType设置默认functionCode
+    const typeToCode = { coil: 1, discrete: 2, input: 4, holding: 3 };
+    pointDialog.functionCode = typeToCode[pointDialog.registerType] || 3;
+  }
+
+  const dt = (pointDialog.form.datatype || "").toLowerCase();
+  if (dt === "int16" || dt === "uint16" || dt === "bool" || dt === "word") {
+    pointDialog.byteLength = 2;
+  } else if (
+    dt === "int32" ||
+    dt === "uint32" ||
+    dt === "float32" ||
+    dt === "dword" ||
+    dt === "lword"
+  ) {
+    pointDialog.byteLength = 4;
+  } else if (dt === "float64") {
+    pointDialog.byteLength = 8;
+  }
+  const wo = (pointDialog.form.word_order || "").toUpperCase();
+  if (pointDialog.byteLength === 2) {
+    if (wo === "DCBA") {
+      pointDialog.wordOrderOption = "BA";
+    } else {
+      pointDialog.wordOrderOption = "AB";
+    }
+  } else if (wo) {
+    pointDialog.wordOrderOption = wo;
+  }
+
+  const presetId = inferPresetFromPoint(pointDialog.form);
+  formatPresetSelected.value = presetId;
+
+  pointDialog.visible = true;
+};
 
 const submitPoint = async () => {
-    pointDialog.loading = true
-    try {
-        const url = pointDialog.isEdit 
-            ? `/api/channels/${channelId.value}/devices/${deviceId.value}/points/${pointDialog.form.id}`
-            : `/api/channels/${channelId.value}/devices/${deviceId.value}/points`
-        if (formatPresetSelected.value) {
-            pointDialog.form.format = presetIdToFormat(formatPresetSelected.value)
-        }
-        pointDialog.form.word_order = wordOrderToBackend(pointDialog.wordOrderOption)
-        
-        // 添加寄存器类型和功能码
-        pointDialog.form.register_type = pointDialog.registerType
-        if (pointDialog.functionCode && pointDialog.functionCode !== 0) {
-            pointDialog.form.function_code = pointDialog.functionCode
-        }
-        
-        if (pointDialog.isEdit) {
-            await request.put(url, pointDialog.form)
-        } else {
-            await request.post(url, pointDialog.form)
-        }
-
-        showMessage(pointDialog.isEdit ? '点位更新成功' : '点位添加成功', 'success')
-        pointDialog.visible = false
-        fetchPoints() // Refresh list
-    } catch (e) {
-        showMessage(e.message, 'error')
-    } finally {
-        pointDialog.loading = false
+  pointDialog.loading = true;
+  try {
+    const url = pointDialog.isEdit
+      ? `/api/channels/${channelId.value}/devices/${deviceId.value}/points/${pointDialog.form.id}`
+      : `/api/channels/${channelId.value}/devices/${deviceId.value}/points`;
+    if (formatPresetSelected.value) {
+      pointDialog.form.format = presetIdToFormat(formatPresetSelected.value);
     }
-}
+    pointDialog.form.word_order = wordOrderToBackend(
+      pointDialog.wordOrderOption,
+    );
+
+    // 添加寄存器类型和功能码
+    pointDialog.form.register_type = pointDialog.registerType;
+    if (pointDialog.functionCode && pointDialog.functionCode !== 0) {
+      pointDialog.form.function_code = pointDialog.functionCode;
+    }
+
+    if (pointDialog.isEdit) {
+      await request.put(url, pointDialog.form);
+    } else {
+      await request.post(url, pointDialog.form);
+    }
+
+    showMessage(
+      pointDialog.isEdit ? "点位更新成功" : "点位添加成功",
+      "success",
+    );
+    pointDialog.visible = false;
+    fetchPoints(); // Refresh list
+  } catch (e) {
+    showMessage(e.message, "error");
+  } finally {
+    pointDialog.loading = false;
+  }
+};
 
 const confirmDelete = (point) => {
-    deleteDialog.isBatch = false
-    deleteDialog.point = point
-    deleteDialog.visible = true
-}
+  deleteDialog.isBatch = false;
+  deleteDialog.point = point;
+  deleteDialog.visible = true;
+};
 
 const executeDelete = async () => {
-    deleteDialog.loading = true
-    try {
-        if (deleteDialog.isBatch) {
-            // Batch delete
-            await request.delete(`/api/channels/${channelId.value}/devices/${deviceId.value}/points`, { data: selection.selectedIds })
-            showMessage(`成功删除 ${selection.selectedIds.length} 个点位`, 'success')
-            selection.selectedIds = []
-        } else {
-            // Single delete
-            if (!deleteDialog.point) return
-            await request.delete(`/api/channels/${channelId.value}/devices/${deviceId.value}/points/${deleteDialog.point.id}`)
-            showMessage('点位删除成功', 'success')
-        }
-
-        deleteDialog.visible = false
-        fetchPoints() // Refresh list
-    } catch (e) {
-        showMessage(e.message, 'error')
-    } finally {
-        deleteDialog.loading = false
+  deleteDialog.loading = true;
+  try {
+    if (deleteDialog.isBatch) {
+      // Batch delete
+      await request.delete(
+        `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
+        { data: selection.selectedIds },
+      );
+      showMessage(`成功删除 ${selection.selectedIds.length} 个点位`, "success");
+      selection.selectedIds = [];
+    } else {
+      // Single delete
+      if (!deleteDialog.point) return;
+      await request.delete(
+        `/api/channels/${channelId.value}/devices/${deviceId.value}/points/${deleteDialog.point.id}`,
+      );
+      showMessage("点位删除成功", "success");
     }
-}
+
+    deleteDialog.visible = false;
+    fetchPoints(); // Refresh list
+  } catch (e) {
+    showMessage(e.message, "error");
+  } finally {
+    deleteDialog.loading = false;
+  }
+};
 
 const cloneDialog = reactive({
-    visible: false,
-    loading: false,
-    channels: [],
-    selectedChannel: null,
-    devices: [],
-    selectedDevice: null,
-    points: [],
-    selected: [],
-    selectAll: false,
-    search: ''
-})
+  visible: false,
+  loading: false,
+  channels: [],
+  selectedChannel: null,
+  devices: [],
+  selectedDevice: null,
+  points: [],
+  selected: [],
+  selectAll: false,
+  search: "",
+});
 
 const openCloneDialog = async () => {
-    cloneDialog.visible = true
-    cloneDialog.loading = true
-    cloneDialog.channels = []
-    cloneDialog.devices = []
-    cloneDialog.points = []
-    cloneDialog.selected = []
-    cloneDialog.selectAll = false
-    try {
-        const chs = await request.get('/api/channels', { timeout: 10000, silent: true })
-        const same = (chs || []).filter(ch => ch.protocol === channelProtocol.value)
-        cloneDialog.channels = same
-        if (same.length === 1) {
-            cloneDialog.selectedChannel = same[0].id
-            await onCloneChannelChange(same[0].id)
-        }
-    } catch (e) {
-    } finally {
-        cloneDialog.loading = false
+  cloneDialog.visible = true;
+  cloneDialog.loading = true;
+  cloneDialog.channels = [];
+  cloneDialog.devices = [];
+  cloneDialog.points = [];
+  cloneDialog.selected = [];
+  cloneDialog.selectAll = false;
+  try {
+    const chs = await request.get("/api/channels", {
+      timeout: 10000,
+      silent: true,
+    });
+    const same = (chs || []).filter(
+      (ch) => ch.protocol === channelProtocol.value,
+    );
+    cloneDialog.channels = same;
+    if (same.length === 1) {
+      cloneDialog.selectedChannel = same[0].id;
+      await onCloneChannelChange(same[0].id);
     }
-}
+  } catch (e) {
+  } finally {
+    cloneDialog.loading = false;
+  }
+};
 
 const onCloneChannelChange = async (cid) => {
-    cloneDialog.loading = true
-    cloneDialog.devices = []
-    cloneDialog.points = []
-    cloneDialog.selected = []
-    cloneDialog.selectAll = false
-    try {
-        if (!cid) return
-        const devs = await request.get(`/api/channels/${cid}/devices`, { timeout: 10000, silent: true })
-        const list = devs || []
-        cloneDialog.devices = list.filter(d => !(cid === channelId.value && d.id === deviceId.value))
-    } catch (e) {
-    } finally {
-        cloneDialog.loading = false
-    }
-}
+  cloneDialog.loading = true;
+  cloneDialog.devices = [];
+  cloneDialog.points = [];
+  cloneDialog.selected = [];
+  cloneDialog.selectAll = false;
+  try {
+    if (!cid) return;
+    const devs = await request.get(`/api/channels/${cid}/devices`, {
+      timeout: 10000,
+      silent: true,
+    });
+    const list = devs || [];
+    cloneDialog.devices = list.filter(
+      (d) => !(cid === channelId.value && d.id === deviceId.value),
+    );
+  } catch (e) {
+  } finally {
+    cloneDialog.loading = false;
+  }
+};
 
 const onCloneDeviceChange = async (did) => {
-    cloneDialog.loading = true
-    cloneDialog.points = []
-    cloneDialog.selected = []
-    cloneDialog.selectAll = false
-    try {
-        const cid = cloneDialog.selectedChannel
-        if (!cid || !did) return
-        const pts = await request.get(`/api/channels/${cid}/devices/${did}/points`, { timeout: 8000, silent: true })
-        cloneDialog.points = (pts || []).map(p => ({
-            id: p.id,
-            name: p.name,
-            address: p.address,
-            datatype: p.datatype,
-            unit: p.unit || '',
-            readwrite: p.readwrite || 'R'
-        }))
-    } catch (e) {
-    } finally {
-        cloneDialog.loading = false
-    }
-}
+  cloneDialog.loading = true;
+  cloneDialog.points = [];
+  cloneDialog.selected = [];
+  cloneDialog.selectAll = false;
+  try {
+    const cid = cloneDialog.selectedChannel;
+    if (!cid || !did) return;
+    const pts = await request.get(
+      `/api/channels/${cid}/devices/${did}/points`,
+      { timeout: 8000, silent: true },
+    );
+    cloneDialog.points = (pts || []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      address: p.address,
+      datatype: p.datatype,
+      unit: p.unit || "",
+      readwrite: p.readwrite || "R",
+    }));
+  } catch (e) {
+  } finally {
+    cloneDialog.loading = false;
+  }
+};
 
 const toggleCloneSelectAll = () => {
-    if (cloneDialog.selectAll) {
-        cloneDialog.selected = [...cloneDialog.points]
-    } else {
-        cloneDialog.selected = []
-    }
-}
+  if (cloneDialog.selectAll) {
+    cloneDialog.selected = [...cloneDialog.points];
+  } else {
+    cloneDialog.selected = [];
+  }
+};
 
 const filteredClonePoints = computed(() => {
-    const list = cloneDialog.points || []
-    const key = (cloneDialog.search || '').trim().toLowerCase()
-    if (!key) return list
-    return list.filter(p => {
-        const name = (p.name || '').toLowerCase()
-        const addr = (p.address || '').toLowerCase()
-        return name.includes(key) || addr.includes(key)
-    })
-})
+  const list = cloneDialog.points || [];
+  const key = (cloneDialog.search || "").trim().toLowerCase();
+  if (!key) return list;
+  return list.filter((p) => {
+    const name = (p.name || "").toLowerCase();
+    const addr = (p.address || "").toLowerCase();
+    return name.includes(key) || addr.includes(key);
+  });
+});
 
 const executeClone = async () => {
-    if (!cloneDialog.selected || cloneDialog.selected.length === 0) return
-    cloneDialog.loading = true
-    try {
-        const payload = cloneDialog.selected.map(p => ({
-            id: p.id,
-            name: p.name,
-            address: p.address,
-            datatype: p.datatype,
-            unit: p.unit || '',
-            readwrite: p.readwrite || 'R',
-            scale: 1.0,
-            offset: 0.0,
-            read_formula: '',
-            write_formula: ''
-        }))
+  if (!cloneDialog.selected || cloneDialog.selected.length === 0) return;
+  cloneDialog.loading = true;
+  try {
+    const payload = cloneDialog.selected.map((p) => ({
+      id: p.id,
+      name: p.name,
+      address: p.address,
+      datatype: p.datatype,
+      unit: p.unit || "",
+      readwrite: p.readwrite || "R",
+      scale: 1.0,
+      offset: 0.0,
+      read_formula: "",
+      write_formula: "",
+    }));
 
-        await request.post(`/api/channels/${channelId.value}/devices/${deviceId.value}/points`, payload, { timeout: 10000, silent: true })
-        showMessage(`克隆完成：成功 ${payload.length} 个`, 'success')
-        cloneDialog.visible = false
-        await fetchPoints()
-    } finally {
-        cloneDialog.loading = false
-    }
-}
+    await request.post(
+      `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
+      payload,
+      { timeout: 10000, silent: true },
+    );
+    showMessage(`克隆完成：成功 ${payload.length} 个`, "success");
+    cloneDialog.visible = false;
+    await fetchPoints();
+  } finally {
+    cloneDialog.loading = false;
+  }
+};
 
 const fetchPoints = async () => {
-    console.log('Fetching points for channel:', channelId.value, 'device:', deviceId.value)
-    loading.value = true
-    try {
-        // 1) 优先获取设备信息（包含点位配置），快速首屏渲染
-        if (!deviceInfo.value) {
-            try {
-                console.log('Fetching device info...')
-                const dev = await request.get(`/api/channels/${channelId.value}/devices/${deviceId.value}`)
-                if (dev) {
-                    deviceInfo.value = dev
-                    globalState.navTitle = deviceInfo.value.name
-                    console.log('Device info fetched:', dev.name, 'Points count:', dev.points?.length)
-                }
-            } catch (e) {
-                console.error('Failed to fetch device info', e)
-                showMessage('获取设备信息失败: ' + e.message, 'error')
-            }
+  console.log(
+    "Fetching points for channel:",
+    channelId.value,
+    "device:",
+    deviceId.value,
+  );
+  loading.value = true;
+  try {
+    // 1) 优先获取设备信息（包含点位配置），快速首屏渲染
+    if (!deviceInfo.value) {
+      try {
+        console.log("Fetching device info...");
+        const dev = await request.get(
+          `/api/channels/${channelId.value}/devices/${deviceId.value}`,
+        );
+        if (dev) {
+          deviceInfo.value = dev;
+          globalState.navTitle = deviceInfo.value.name;
+          console.log(
+            "Device info fetched:",
+            dev.name,
+            "Points count:",
+            dev.points?.length,
+          );
         }
-
-        // 2) 对于 OPC-UA 设备，确保 endpoint 配置存在
-        if (channelProtocol.value === 'opc-ua' && deviceInfo.value) {
-            const endpoint = deviceInfo.value.config?.endpoint
-            if (!endpoint || typeof endpoint !== 'string' || endpoint.length === 0) {
-                showMessage('OPC UA 设备未配置 endpoint，请检查设备配置', 'warning')
-                // 仍然继续获取点位，因为可能已经配置了点位
-            }
-        }
-
-        // 3) 用设备配置中的点位生成基础列表（无阻塞首屏）
-        if (deviceInfo.value && Array.isArray(deviceInfo.value.points)) {
-            const now = new Date()
-            points.value = deviceInfo.value.points.map(p => ({
-                id: p.id,
-                name: p.name,
-                address: p.address,
-                datatype: p.datatype,
-                unit: p.unit || '',
-                readwrite: p.readwrite || 'R',
-                value: null,
-                quality: 'Bad',
-                timestamp: now
-            }))
-            console.log('Initial points list created from device info:', points.value.length)
-        } else {
-            points.value = []
-            console.warn('No points found in device info')
-        }
-
-        // 4) 合并实时缓存（快速填充值，仅当前设备）
-        try {
-            console.log('Fetching realtime values...')
-            const realtime = await request.get(`/api/values/realtime?channel_id=${channelId.value}&device_id=${deviceId.value}`)
-            if (realtime && typeof realtime === 'object') {
-                console.log('Realtime values fetched:', Object.keys(realtime).length)
-                for (let i = 0; i < points.value.length; i++) {
-                    const pid = points.value[i].id
-                    const v = realtime[pid]
-                    if (v) {
-                        points.value[i].value = v.value
-                        points.value[i].quality = v.quality || 'Good'
-                        if (v.ts) points.value[i].timestamp = v.ts
-                        if (v.timestamp) points.value[i].timestamp = v.timestamp
-                    }
-                }
-            }
-        } catch (e) {
-            // 实时缓存失败不阻塞 UI
-            console.warn('Fetch realtime values failed', e)
-        }
-
-        // 5) 后台拉取最新实时值（对于 OPC-UA 设备，增加超时时间）
-        // 成功则用返回结果覆盖；失败/超时忽略，等待 WebSocket 或下次刷新
-        console.log('Triggering background point fetch...')
-        const timeout = channelProtocol.value === 'opc-ua' ? 10000 : 2500
-        request.get(`/api/channels/${channelId.value}/devices/${deviceId.value}/points`, { timeout: timeout, silent: true })
-            .then(pts => {
-                if (Array.isArray(pts) && pts.length > 0) {
-                    console.log('Background point fetch successful, updating points. Points:', pts.length)
-                    console.log('First point data:', pts[0])
-                    points.value = pts
-                } else if (Array.isArray(pts) && pts.length === 0 && points.value.length === 0) {
-                    console.log('Background fetch returned empty points array')
-                    if (channelProtocol.value === 'opc-ua') {
-                        showMessage('OPC-UA 设备未发现点位，请先扫描点位', 'info')
-                    }
-                }
-            })
-            .catch((err) => {
-                console.warn('Background point fetch failed or timed out:', err.message)
-                // 如果 deviceInfo 也没拿到点位，尝试一次不带超时的拉取作为兜底
-                if (points.value.length === 0) {
-                    console.log('Fallback: Attempting full point fetch without short timeout...')
-                    request.get(`/api/channels/${channelId.value}/devices/${deviceId.value}/points`)
-                        .then(pts => {
-                            if (Array.isArray(pts)) {
-                                points.value = pts
-                                if (pts.length === 0 && channelProtocol.value === 'opc-ua') {
-                                    showMessage('OPC-UA 设备未发现点位，请先扫描点位', 'info')
-                                }
-                            }
-                        })
-                        .catch((fallbackErr) => {
-                            console.error('Fallback point fetch failed:', fallbackErr.message)
-                            if (channelProtocol.value === 'opc-ua') {
-                                showMessage('获取 OPC-UA 点位失败，请检查设备连接和配置', 'error')
-                            }
-                        })
-                }
-            })
-    } catch (e) {
-        console.error('fetchPoints error:', e)
-        showMessage('获取点位失败: ' + e.message, 'error')
-    } finally {
-        // 不等待后台拉取完成，首屏已就绪
-        loading.value = false
-        console.log('fetchPoints finished. Loading state:', loading.value)
+      } catch (e) {
+        console.error("Failed to fetch device info", e);
+        showMessage("获取设备信息失败: " + e.message, "error");
+      }
     }
-}
 
-const scanDialogVisible = ref(false)
+    // 2) 对于 OPC-UA 设备，确保 endpoint 配置存在
+    if (channelProtocol.value === "opc-ua" && deviceInfo.value) {
+      const endpoint = deviceInfo.value.config?.endpoint;
+      if (!endpoint || typeof endpoint !== "string" || endpoint.length === 0) {
+        showMessage("OPC UA 设备未配置 endpoint，请检查设备配置", "warning");
+        // 仍然继续获取点位，因为可能已经配置了点位
+      }
+    }
+
+    // 3) 用设备配置中的点位生成基础列表（无阻塞首屏）
+    if (deviceInfo.value && Array.isArray(deviceInfo.value.points)) {
+      const now = new Date();
+      points.value = deviceInfo.value.points.map((p) => ({
+        id: p.id,
+        name: p.name,
+        address: p.address,
+        datatype: p.datatype,
+        unit: p.unit || "",
+        readwrite: p.readwrite || "R",
+        value: null,
+        quality: "Bad",
+        timestamp: now,
+      }));
+      console.log(
+        "Initial points list created from device info:",
+        points.value.length,
+      );
+    } else {
+      points.value = [];
+      console.warn("No points found in device info");
+    }
+
+    // 4) 合并实时缓存（快速填充值，仅当前设备）
+    try {
+      console.log("Fetching realtime values...");
+      const realtime = await request.get(
+        `/api/values/realtime?channel_id=${channelId.value}&device_id=${deviceId.value}`,
+      );
+      if (realtime && typeof realtime === "object") {
+        console.log("Realtime values fetched:", Object.keys(realtime).length);
+        for (let i = 0; i < points.value.length; i++) {
+          const pid = points.value[i].id;
+          const v = realtime[pid];
+          if (v) {
+            points.value[i].value = v.value;
+            points.value[i].quality = v.quality || "Good";
+            if (v.ts) points.value[i].timestamp = v.ts;
+            if (v.timestamp) points.value[i].timestamp = v.timestamp;
+          }
+        }
+      }
+    } catch (e) {
+      // 实时缓存失败不阻塞 UI
+      console.warn("Fetch realtime values failed", e);
+    }
+
+    // 5) 后台拉取最新实时值（对于 OPC-UA 设备，增加超时时间）
+    // 成功则用返回结果覆盖；失败/超时忽略，等待 WebSocket 或下次刷新
+    console.log("Triggering background point fetch...");
+    const timeout = channelProtocol.value === "opc-ua" ? 10000 : 2500;
+    request
+      .get(
+        `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
+        { timeout: timeout, silent: true },
+      )
+      .then((pts) => {
+        if (Array.isArray(pts) && pts.length > 0) {
+          console.log(
+            "Background point fetch successful, updating points. Points:",
+            pts.length,
+          );
+          console.log("First point data:", pts[0]);
+          points.value = pts;
+        } else if (
+          Array.isArray(pts) &&
+          pts.length === 0 &&
+          points.value.length === 0
+        ) {
+          console.log("Background fetch returned empty points array");
+          if (channelProtocol.value === "opc-ua") {
+            showMessage("OPC-UA 设备未发现点位，请先扫描点位", "info");
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn(
+          "Background point fetch failed or timed out:",
+          err.message,
+        );
+        // 如果 deviceInfo 也没拿到点位，尝试一次不带超时的拉取作为兜底
+        if (points.value.length === 0) {
+          console.log(
+            "Fallback: Attempting full point fetch without short timeout...",
+          );
+          request
+            .get(
+              `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
+            )
+            .then((pts) => {
+              if (Array.isArray(pts)) {
+                points.value = pts;
+                if (pts.length === 0 && channelProtocol.value === "opc-ua") {
+                  showMessage("OPC-UA 设备未发现点位，请先扫描点位", "info");
+                }
+              }
+            })
+            .catch((fallbackErr) => {
+              console.error(
+                "Fallback point fetch failed:",
+                fallbackErr.message,
+              );
+              if (channelProtocol.value === "opc-ua") {
+                showMessage(
+                  "获取 OPC-UA 点位失败，请检查设备连接和配置",
+                  "error",
+                );
+              }
+            });
+        }
+      });
+  } catch (e) {
+    console.error("fetchPoints error:", e);
+    showMessage("获取点位失败: " + e.message, "error");
+  } finally {
+    // 不等待后台拉取完成，首屏已就绪
+    loading.value = false;
+    console.log("fetchPoints finished. Loading state:", loading.value);
+  }
+};
+
+const scanDialogVisible = ref(false);
 
 const existingAddresses = computed(() => {
-    const set = new Set()
-    for (const p of (points.value || [])) {
-        if (p && p.address) set.add(p.address)
-    }
-    return set
-})
-
-
+  const set = new Set();
+  for (const p of points.value || []) {
+    if (p && p.address) set.add(p.address);
+  }
+  return set;
+});
 
 const openDiscoverDialog = () => {
-    if (channelProtocol.value === 'opc-ua') {
-        // 使用 OPC-UA 专用扫描组件
-        opcuaScannerVisible.value = true
-    } else {
-        // 使用新的扫描对话框组件
-        scanDialogVisible.value = true
-    }
-}
+  if (channelProtocol.value === "opc-ua") {
+    // 使用 OPC-UA 专用扫描组件
+    opcuaScannerVisible.value = true;
+  } else {
+    // 使用新的扫描对话框组件
+    scanDialogVisible.value = true;
+  }
+};
 
 const handleRefreshPoints = () => {
-    fetchPoints()
-}
+  fetchPoints();
+};
 
 // Value Detail Dialog Logic
 const valueDialog = reactive({
-    visible: false,
-    value: '',
-    decodedValue: '',
-    decodeType: 'text',
-    isBase64: false,
-    byteLength: 2,
-    wordOrder: 'AB'
-})
+  visible: false,
+  value: "",
+  decodedValue: "",
+  decodeType: "text",
+  isBase64: false,
+  byteLength: 2,
+  wordOrder: "AB",
+});
 
 const valueFormatColumns = [
-    {
-        title: '格式',
-        dataIndex: 'format',
-        key: 'format',
-        width: 140
+  {
+    title: "格式",
+    dataIndex: "format",
+    key: "format",
+    width: 140,
+  },
+  {
+    title: "值",
+    dataIndex: "value",
+    key: "value",
+    render: (_, record) => {
+      return h("span", { style: "font-family: monospace;" }, record.value);
     },
-    {
-        title: '值',
-        dataIndex: 'value',
-        key: 'value',
-        render: (_, record) => {
-            return h('span', { style: 'font-family: monospace;' }, record.value)
-        }
-    }
-]
+  },
+];
 
 const valueFormatData = computed(() => {
-    if (!numericFormats.value) return []
-    return [
-        { format: '有符号整型', value: numericFormats.value.signed, key: 'signed' },
-        { format: '无符号整型', value: numericFormats.value.unsigned, key: 'unsigned' },
-        { format: '十六进制', value: numericFormats.value.hex, key: 'hex' },
-        { format: '二进制', value: numericFormats.value.binary, key: 'binary' }
-    ]
-})
+  if (!numericFormats.value) return [];
+  return [
+    { format: "有符号整型", value: numericFormats.value.signed, key: "signed" },
+    {
+      format: "无符号整型",
+      value: numericFormats.value.unsigned,
+      key: "unsigned",
+    },
+    { format: "十六进制", value: numericFormats.value.hex, key: "hex" },
+    { format: "二进制", value: numericFormats.value.binary, key: "binary" },
+  ];
+});
 
 const valueWordOrderOptions = computed(() => {
-    const bytes = Number(valueDialog.byteLength) || 0
-    return getWordOrderOptionsForBytes(bytes)
-})
+  const bytes = Number(valueDialog.byteLength) || 0;
+  return getWordOrderOptionsForBytes(bytes);
+});
 
 const numericFormats = computed(() => {
-    const raw = valueDialog.value
-    if (raw === '' || raw === null || raw === undefined) return null
-    const n = Number(raw)
-    if (!Number.isFinite(n)) return null
-    const byteLength = Number(valueDialog.byteLength) || 2
-    const bits = BigInt(byteLength * 8)
-    try {
-        let base = BigInt(Math.trunc(n))
-        const one = 1n
-        const mask = (one << bits) - one
-        base = base & mask
+  const raw = valueDialog.value;
+  if (raw === "" || raw === null || raw === undefined) return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return null;
+  const byteLength = Number(valueDialog.byteLength) || 2;
+  const bits = BigInt(byteLength * 8);
+  try {
+    let base = BigInt(Math.trunc(n));
+    const one = 1n;
+    const mask = (one << bits) - one;
+    base = base & mask;
 
-        const bytes = new Array(byteLength)
-        let tmp = base
-        for (let i = byteLength - 1; i >= 0; i--) {
-            bytes[i] = Number(tmp & 0xFFn)
-            tmp >>= 8n
-        }
-
-        let reordered = bytes
-        const wo = valueDialog.wordOrder || ''
-        if (byteLength > 1 && wo) {
-            reordered = reorderBytes(bytes, byteLength, wo)
-        }
-
-        let unsigned = 0n
-        for (const b of reordered) {
-            unsigned = (unsigned << 8n) + BigInt(b & 0xFF)
-        }
-
-        const signBit = 1n << (bits - 1n)
-        let signed = unsigned
-        if (unsigned & signBit) {
-            signed = unsigned - (one << bits)
-        }
-
-        const hexDigits = Math.max(2, (byteLength * 8) / 4)
-        const hex = '0x' + unsigned.toString(16).toUpperCase().padStart(hexDigits, '0')
-        const binary = unsigned.toString(2).padStart(byteLength * 8, '0')
-
-        return {
-            signed: signed.toString(),
-            unsigned: unsigned.toString(),
-            hex,
-            binary
-        }
-    } catch (e) {
-        return null
+    const bytes = new Array(byteLength);
+    let tmp = base;
+    for (let i = byteLength - 1; i >= 0; i--) {
+      bytes[i] = Number(tmp & 0xffn);
+      tmp >>= 8n;
     }
-})
+
+    let reordered = bytes;
+    const wo = valueDialog.wordOrder || "";
+    if (byteLength > 1 && wo) {
+      reordered = reorderBytes(bytes, byteLength, wo);
+    }
+
+    let unsigned = 0n;
+    for (const b of reordered) {
+      unsigned = (unsigned << 8n) + BigInt(b & 0xff);
+    }
+
+    const signBit = 1n << (bits - 1n);
+    let signed = unsigned;
+    if (unsigned & signBit) {
+      signed = unsigned - (one << bits);
+    }
+
+    const hexDigits = Math.max(2, (byteLength * 8) / 4);
+    const hex =
+      "0x" + unsigned.toString(16).toUpperCase().padStart(hexDigits, "0");
+    const binary = unsigned.toString(2).padStart(byteLength * 8, "0");
+
+    return {
+      signed: signed.toString(),
+      unsigned: unsigned.toString(),
+      hex,
+      binary,
+    };
+  } catch (e) {
+    return null;
+  }
+});
 
 const isBase64 = (str) => {
-    if (typeof str !== 'string' || str.length === 0) return false;
-    try {
-        return btoa(atob(str)) === str;
-    } catch (err) {
-        return false;
-    }
-}
+  if (typeof str !== "string" || str.length === 0) return false;
+  try {
+    return btoa(atob(str)) === str;
+  } catch (err) {
+    return false;
+  }
+};
 
 const showFullValue = (payload) => {
-    let val = payload
-    let byteLength = valueDialog.byteLength
-    let wordOrder = valueDialog.wordOrder
+  let val = payload;
+  let byteLength = valueDialog.byteLength;
+  let wordOrder = valueDialog.wordOrder;
 
-    if (payload && typeof payload === 'object' && 'value' in payload) {
-        val = payload.value
-        if (payload.byteLength) {
-            byteLength = payload.byteLength
-        }
-        if (payload.wordOrder) {
-            wordOrder = payload.wordOrder
-        }
+  if (payload && typeof payload === "object" && "value" in payload) {
+    val = payload.value;
+    if (payload.byteLength) {
+      byteLength = payload.byteLength;
     }
-
-    if (typeof val === 'object' && val !== null) {
-        val = JSON.stringify(val)
+    if (payload.wordOrder) {
+      wordOrder = payload.wordOrder;
     }
+  }
 
-    valueDialog.value = String(val)
-    valueDialog.decodedValue = ''
-    valueDialog.decodeType = 'text'
-    valueDialog.byteLength = byteLength || 2
-    valueDialog.wordOrder = valueDialog.byteLength > 1 ? (wordOrder || 'AB') : ''
+  if (typeof val === "object" && val !== null) {
+    val = JSON.stringify(val);
+  }
 
-    valueDialog.isBase64 = isBase64(valueDialog.value)
-    if (valueDialog.isBase64) {
-        tryDecode('text')
-    }
-    valueDialog.visible = true
-}
+  valueDialog.value = String(val);
+  valueDialog.decodedValue = "";
+  valueDialog.decodeType = "text";
+  valueDialog.byteLength = byteLength || 2;
+  valueDialog.wordOrder = valueDialog.byteLength > 1 ? wordOrder || "AB" : "";
+
+  valueDialog.isBase64 = isBase64(valueDialog.value);
+  if (valueDialog.isBase64) {
+    tryDecode("text");
+  }
+  valueDialog.visible = true;
+};
 
 const tryDecode = (type) => {
-    valueDialog.decodeType = type
-    if (!valueDialog.value) return
-    
-    try {
-        const raw = atob(valueDialog.value)
-        if (type === 'text') {
-            const bytes = Uint8Array.from(raw, c => c.charCodeAt(0))
-            valueDialog.decodedValue = new TextDecoder().decode(bytes)
-        } else if (type === 'hex') {
-            let result = ''
-            for (let i = 0; i < raw.length; i++) {
-                const hex = raw.charCodeAt(i).toString(16)
-                result += (hex.length === 2 ? hex : '0' + hex) + ' '
-            }
-            valueDialog.decodedValue = result.toUpperCase().trim()
-        } else if (type === 'json') {
-            const bytes = Uint8Array.from(raw, c => c.charCodeAt(0))
-            const str = new TextDecoder().decode(bytes)
-            valueDialog.decodedValue = JSON.stringify(JSON.parse(str), null, 2)
-        }
-    } catch (e) {
-        valueDialog.decodedValue = 'Decode failed: ' + e.message
+  valueDialog.decodeType = type;
+  if (!valueDialog.value) return;
+
+  try {
+    const raw = atob(valueDialog.value);
+    if (type === "text") {
+      const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+      valueDialog.decodedValue = new TextDecoder().decode(bytes);
+    } else if (type === "hex") {
+      let result = "";
+      for (let i = 0; i < raw.length; i++) {
+        const hex = raw.charCodeAt(i).toString(16);
+        result += (hex.length === 2 ? hex : "0" + hex) + " ";
+      }
+      valueDialog.decodedValue = result.toUpperCase().trim();
+    } else if (type === "json") {
+      const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+      const str = new TextDecoder().decode(bytes);
+      valueDialog.decodedValue = JSON.stringify(JSON.parse(str), null, 2);
     }
-}
+  } catch (e) {
+    valueDialog.decodedValue = "Decode failed: " + e.message;
+  }
+};
 
-
-
-
-
-
-
-
+const onReadWriteChange = (rw) => {
+  debugger;
+  if (rw === "W") {
+    // 如果是写，默认数据类型改为字符串，方便输入
+    pointDialog.form.datatype = "string";
+  }
+};
 
 // WebSocket Logic
-let ws = null
+let ws = null;
 const connectWs = () => {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const host = window.location.host
-    ws = new WebSocket(`${protocol}//${host}/api/ws/values`)
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const host = window.location.host;
+  ws = new WebSocket(`${protocol}//${host}/api/ws/values`);
 
-    ws.onopen = () => {
-        globalState.wsStatus.connected = true
+  ws.onopen = () => {
+    globalState.wsStatus.connected = true;
+  };
+
+  ws.onmessage = (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      if (
+        data.channel_id === channelId.value &&
+        data.device_id === deviceId.value
+      ) {
+        const idx = points.value.findIndex((p) => p.id === data.point_id);
+        if (idx !== -1) {
+          points.value[idx].value = data.value;
+          points.value[idx].quality = data.quality;
+          points.value[idx].timestamp = data.timestamp;
+        }
+      }
+    } catch (e) {
+      console.error(e);
     }
+  };
 
-    ws.onmessage = (event) => {
-        try {
-            const data = JSON.parse(event.data)
-            if (data.channel_id === channelId.value && data.device_id === deviceId.value) {
-                const idx = points.value.findIndex(p => p.id === data.point_id)
-                if (idx !== -1) {
-                    points.value[idx].value = data.value
-                    points.value[idx].quality = data.quality
-                    points.value[idx].timestamp = data.timestamp
-                }
-            }
-        } catch (e) { console.error(e) }
-    }
+  ws.onclose = () => {
+    globalState.wsStatus.connected = false;
+  };
+};
 
-    ws.onclose = () => {
-        globalState.wsStatus.connected = false
-    }
-}
-
-const channelProtocol = ref('')
+const channelProtocol = ref("");
 const bacnetObjectTypes = [
-    'AnalogInput', 'AnalogOutput', 'AnalogValue',
-    'BinaryInput', 'BinaryOutput', 'BinaryValue',
-    'MultiStateInput', 'MultiStateOutput', 'MultiStateValue'
-]
+  "AnalogInput",
+  "AnalogOutput",
+  "AnalogValue",
+  "BinaryInput",
+  "BinaryOutput",
+  "BinaryValue",
+  "MultiStateInput",
+  "MultiStateOutput",
+  "MultiStateValue",
+];
 
 const fetchChannel = async () => {
-    try {
-        console.log('Fetching channel info for channelId:', channelId.value)
-        const data = await request.get(`/api/channels/${channelId.value}`)
-        console.log('Channel info data:', data)
-        if (data && data.protocol) {
-            channelProtocol.value = data.protocol
-            console.log('Channel protocol set to:', channelProtocol.value)
-        }
-    } catch (e) {
-        console.error('Failed to fetch channel info', e)
+  try {
+    console.log("Fetching channel info for channelId:", channelId.value);
+    const data = await request.get(`/api/channels/${channelId.value}`);
+    console.log("Channel info data:", data);
+    if (data && data.protocol) {
+      channelProtocol.value = data.protocol;
+      console.log("Channel protocol set to:", channelProtocol.value);
     }
-}
+  } catch (e) {
+    console.error("Failed to fetch channel info", e);
+  }
+};
 
 const metrics = reactive({
-    connectionSeconds: 0,
-    reconnectCount: 0,
-    localAddr: '',
-    remoteAddr: '',
-    lastDisconnectTime: null,
-    loading: false
-})
+  connectionSeconds: 0,
+  reconnectCount: 0,
+  localAddr: "",
+  remoteAddr: "",
+  lastDisconnectTime: null,
+  loading: false,
+});
 
 const fetchMetrics = async () => {
-    if (!channelId.value) return
-    metrics.loading = true
-    try {
-        const data = await request.get(`/api/channels/${channelId.value}/metrics`)
-        if (data) {
-            metrics.connectionSeconds = data.connectionSeconds || 0
-            metrics.reconnectCount = data.reconnectCount || 0
-            metrics.localAddr = data.localAddr || ''
-            metrics.remoteAddr = data.remoteAddr || ''
-            metrics.lastDisconnectTime = data.lastDisconnectTime || null
-        }
-    } catch (e) {
-        console.error('Failed to fetch metrics', e)
-    } finally {
-        metrics.loading = false
+  if (!channelId.value) return;
+  metrics.loading = true;
+  try {
+    const data = await request.get(`/api/channels/${channelId.value}/metrics`);
+    if (data) {
+      metrics.connectionSeconds = data.connectionSeconds || 0;
+      metrics.reconnectCount = data.reconnectCount || 0;
+      metrics.localAddr = data.localAddr || "";
+      metrics.remoteAddr = data.remoteAddr || "";
+      metrics.lastDisconnectTime = data.lastDisconnectTime || null;
     }
-}
+  } catch (e) {
+    console.error("Failed to fetch metrics", e);
+  } finally {
+    metrics.loading = false;
+  }
+};
 
-let metricsTimer = null
+let metricsTimer = null;
 
 onMounted(() => {
-    fetchPoints()
-    fetchChannel()
-    connectWs()
-    fetchMetrics()
-    metricsTimer = setInterval(fetchMetrics, 5000)
-})
+  fetchPoints();
+  fetchChannel();
+  connectWs();
+  fetchMetrics();
+  metricsTimer = setInterval(fetchMetrics, 5000);
+});
 
 onUnmounted(() => {
-    if (ws) ws.close()
-    if (metricsTimer) clearInterval(metricsTimer)
-})
+  if (ws) ws.close();
+  if (metricsTimer) clearInterval(metricsTimer);
+});
 
 // Helpers
 const formatDuration = (seconds) => {
-    if (!seconds || seconds < 0) return '未连接'
-    const h = Math.floor(seconds / 3600)
-    const m = Math.floor((seconds % 3600) / 60)
-    const s = Math.floor(seconds % 60)
-    if (h > 0) return `${h}时${m}分${s}秒`
-    if (m > 0) return `${m}分${s}秒`
-    return `${s}秒`
-}
+  if (!seconds || seconds < 0) return "未连接";
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  if (h > 0) return `${h}时${m}分${s}秒`;
+  if (m > 0) return `${m}分${s}秒`;
+  return `${s}秒`;
+};
 
-
-const isQualityGood = (q) => q === 'Good' || q === 'good'
+const isQualityGood = (q) => q === "Good" || q === "good";
 
 const getRegisterCountForDatatype = (dt) => {
-    const t = (dt || '').toLowerCase()
-    if (['int32', 'uint32', 'float32', 'dword'].includes(t)) return 2
-    if (['int64', 'uint64', 'float64', 'double', 'lword'].includes(t)) return 4
-    return 1
-}
+  const t = (dt || "").toLowerCase();
+  if (["int32", "uint32", "float32", "dword"].includes(t)) return 2;
+  if (["int64", "uint64", "float64", "double", "lword"].includes(t)) return 4;
+  return 1;
+};
 
 const getRegisterHint = (point) => {
-    const dt = point.datatype || point.dataType || ''
-    const count = getRegisterCountForDatatype(dt)
-    const addr = typeof point.address === 'string' ? point.address : String(point.address || '')
-    const base = Number(addr)
-    if (!Number.isFinite(base) || count <= 0) {
-        if (dt && addr) return `${addr} · ${dt}`
-        if (addr) return addr
-        return dt
-    }
-    if (count === 1) {
-        return `${base} (1 reg) · ${dt}`
-    }
-    const end = base + count - 1
-    return `${base}-${end} (${count} regs) · ${dt}`
-}
+  const dt = point.datatype || point.dataType || "";
+  const count = getRegisterCountForDatatype(dt);
+  const addr =
+    typeof point.address === "string"
+      ? point.address
+      : String(point.address || "");
+  const base = Number(addr);
+  if (!Number.isFinite(base) || count <= 0) {
+    if (dt && addr) return `${addr} · ${dt}`;
+    if (addr) return addr;
+    return dt;
+  }
+  if (count === 1) {
+    return `${base} (1 reg) · ${dt}`;
+  }
+  const end = base + count - 1;
+  return `${base}-${end} (${count} regs) · ${dt}`;
+};
 
 // Write Logic
 const openWriteDialog = (point) => {
-    writeDialog.deviceID = deviceId.value
-    writeDialog.pointID = point.id
-    writeDialog.dataType = (point.datatype || '').toLowerCase()
-    // 初始化不同类型的输入
-    if (isBoolType(writeDialog.dataType)) {
-        writeDialog.valueBool = false
-    } else if (isStringType(writeDialog.dataType)) {
-        writeDialog.valueStr = ''
-    } else {
-        writeDialog.valueNum = 0
-    }
-    writeDialog.visible = true
-}
+  writeDialog.deviceID = deviceId.value;
+  writeDialog.pointID = point.id;
+  writeDialog.dataType = (point.datatype || "").toLowerCase();
+  // 初始化不同类型的输入
+  if (isBoolType(writeDialog.dataType)) {
+    writeDialog.valueBool = false;
+  } else if (isStringType(writeDialog.dataType)) {
+    writeDialog.valueStr = "";
+  } else {
+    writeDialog.valueNum = 0;
+  }
+  writeDialog.visible = true;
+};
 
 const submitWrite = async () => {
-    const closeLoading = Message.loading({
-        content: '下发指令中...',
-        duration: 0 // 手动关闭
-    })
+  const closeLoading = Message.loading({
+    content: "下发指令中...",
+    duration: 0, // 手动关闭
+  });
 
-    try {
-        const payloadValue = normalizeWriteValue()
-        
-        // Handle BACnet Priority
-        let finalValue = payloadValue
-        if (channelProtocol.value === 'bacnet-ip') {
-            finalValue = {
-                value: payloadValue,
-                priority: writeDialog.priority
-            }
-        }
+  try {
+    const payloadValue = normalizeWriteValue();
 
-        await request.post('/api/write', {
-            channel_id: channelId.value,
-            device_id: deviceId.value,
-            point_id: writeDialog.pointID,
-            value: finalValue
-        })
-        
-        closeLoading.close() // 关闭加载状态
-
-        Message.success({
-            content: `成功：点位 [${writeDialog.pointID}] 已更新`,
-            duration: 2000,
-            closable: true
-        })
-        
-        writeDialog.visible = false
-        fetchPoints() // 刷新列表
-    } catch (e) {
-        closeLoading.close()
-        Message.error({
-            content: `错误：${e.message}`,
-            duration: 5000, // 错误信息停留更久
-            closable: true
-        })
-    } finally {
-        writeDialog.loading = false
+    // Handle BACnet Priority
+    let finalValue = payloadValue;
+    if (channelProtocol.value === "bacnet-ip") {
+      finalValue = {
+        value: payloadValue,
+        priority: writeDialog.priority,
+      };
     }
-}
+
+    await request.post("/api/write", {
+      channel_id: channelId.value,
+      device_id: deviceId.value,
+      point_id: writeDialog.pointID,
+      value: finalValue,
+    });
+
+    closeLoading.close(); // 关闭加载状态
+
+    Message.success({
+      content: `成功：点位 [${writeDialog.pointID}] 已更新`,
+      duration: 2000,
+      closable: true,
+    });
+
+    writeDialog.visible = false;
+    fetchPoints(); // 刷新列表
+  } catch (e) {
+    closeLoading.close();
+    Message.error({
+      content: `错误：${e.message}`,
+      duration: 5000, // 错误信息停留更久
+      closable: true,
+    });
+  } finally {
+    writeDialog.loading = false;
+  }
+};
 
 // 打开点位调试（调用后端 /api/points/:id/debug 并用浏览器提示显示）
 const handlePointsAdded = (result) => {
-    showMessage(`已添加 ${result.success} 个点位${result.fail > 0 ? `，${result.fail} 个失败` : ''}`, result.fail > 0 ? 'warning' : 'success')
-    fetchPoints()
-}
+  showMessage(
+    `已添加 ${result.success} 个点位${result.fail > 0 ? `，${result.fail} 个失败` : ""}`,
+    result.fail > 0 ? "warning" : "success",
+  );
+  fetchPoints();
+};
 
 const openDebug = async (point) => {
-    try {
-        const resp = await request.get(`/api/points/${point.id}/debug`, { timeout: 3000, silent: true })
-        // 简单弹窗展示调试信息，前端可替换为更复杂的对话框
-        alert(JSON.stringify(resp, null, 2))
-    } catch (e) {
-        showMessage('获取点位调试信息失败: ' + (e.message || e), 'error')
-    }
-}
+  try {
+    const resp = await request.get(`/api/points/${point.id}/debug`, {
+      timeout: 3000,
+      silent: true,
+    });
+    // 简单弹窗展示调试信息，前端可替换为更复杂的对话框
+    alert(JSON.stringify(resp, null, 2));
+  } catch (e) {
+    showMessage("获取点位调试信息失败: " + (e.message || e), "error");
+  }
+};
 
 // 类型判断与转换
 const getProtocolTransport = (p) => {
-    if (!p) return 'Unknown'
-    const proto = p.toLowerCase()
-    if (proto.includes('bacnet')) return 'UDP'
-    if (proto.includes('snmp')) return 'UDP'
-    if (proto.includes('tcp') || proto.includes('modbus-tcp') || proto.includes('opc') || proto.includes('s7')) return 'TCP'
-    if (proto.includes('rtu') || proto.includes('serial')) return 'Serial'
-    return 'TCP/IP'
-}
+  if (!p) return "Unknown";
+  const proto = p.toLowerCase();
+  if (proto.includes("bacnet")) return "UDP";
+  if (proto.includes("snmp")) return "UDP";
+  if (
+    proto.includes("tcp") ||
+    proto.includes("modbus-tcp") ||
+    proto.includes("opc") ||
+    proto.includes("s7")
+  )
+    return "TCP";
+  if (proto.includes("rtu") || proto.includes("serial")) return "Serial";
+  return "TCP/IP";
+};
 
-const isBoolType = (dt) => ['bool', 'boolean', 'bit'].includes((dt || '').toLowerCase())
-const isStringType = (dt) => ['string'].includes((dt || '').toLowerCase())
-const isFloatType = (dt) => ['float', 'float32', 'float64', 'double'].includes((dt || '').toLowerCase())
-const isIntType = (dt) => ['int8','int16','int32','int64','uint8','uint16','uint32','uint64','word','dword','lword','int','uint'].includes((dt || '').toLowerCase())
+const isBoolType = (dt) =>
+  ["bool", "boolean", "bit"].includes((dt || "").toLowerCase());
+const isStringType = (dt) => ["string"].includes((dt || "").toLowerCase());
+const isFloatType = (dt) =>
+  ["float", "float32", "float64", "double"].includes((dt || "").toLowerCase());
+const isIntType = (dt) =>
+  [
+    "int8",
+    "int16",
+    "int32",
+    "int64",
+    "uint8",
+    "uint16",
+    "uint32",
+    "uint64",
+    "word",
+    "dword",
+    "lword",
+    "int",
+    "uint",
+  ].includes((dt || "").toLowerCase());
 
 const normalizeWriteValue = () => {
-    const dt = (writeDialog.dataType || '').toLowerCase()
-    if (isBoolType(dt)) {
-        return writeDialog.valueBool
-    }
-    if (isStringType(dt)) {
-        return writeDialog.valueStr
-    }
-    if (isFloatType(dt)) {
-        const n = Number(writeDialog.valueNum)
-        return isNaN(n) ? 0 : n
-    }
-    if (isIntType(dt)) {
-        const n = parseInt(writeDialog.valueNum)
-        return isNaN(n) ? 0 : n
-    }
-    // Fallback: 原样字符串
-    return writeDialog.valueStr || writeDialog.valueNum
-}
+  const dt = (writeDialog.dataType || "").toLowerCase();
+  if (isBoolType(dt)) {
+    return writeDialog.valueBool;
+  }
+  if (isStringType(dt)) {
+    return writeDialog.valueStr;
+  }
+  if (isFloatType(dt)) {
+    const n = Number(writeDialog.valueNum);
+    return isNaN(n) ? 0 : n;
+  }
+  if (isIntType(dt)) {
+    const n = parseInt(writeDialog.valueNum);
+    return isNaN(n) ? 0 : n;
+  }
+  // Fallback: 原样字符串
+  return writeDialog.valueStr || writeDialog.valueNum;
+};
 </script>
 
 <style scoped>
@@ -3143,7 +3119,7 @@ const normalizeWriteValue = () => {
   font-size: 12px;
   color: #6b7280;
   margin-top: 4px;
-  font-family: 'Courier New', Courier, monospace;
+  font-family: "Courier New", Courier, monospace;
 }
 
 .empty-state {
@@ -3178,7 +3154,8 @@ const normalizeWriteValue = () => {
 }
 
 /* 针对自定义插槽中可能存在的复杂结构的缩略样式 */
-.value-cell, .status-display {
+.value-cell,
+.status-display {
   width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3208,10 +3185,10 @@ const normalizeWriteValue = () => {
 }
 
 /* 所有 a-input 通过 .mono-input 类强制切换为等宽字体 */
-.mono-input :deep(.arco-input), 
+.mono-input :deep(.arco-input),
 .mono-input :deep(.arco-input-inner),
 .mono-input :deep(.arco-select-view) {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace !important;
+  font-family: "JetBrains Mono", "Fira Code", monospace !important;
   font-size: 12px;
   background-color: #fcfcfc;
   border-color: #e5e7eb;
@@ -3230,7 +3207,7 @@ const normalizeWriteValue = () => {
 .protocol-tag {
   background-color: #0ea5e9;
   color: white;
-  font-family: 'Courier New', Courier, monospace;
+  font-family: "Courier New", Courier, monospace;
   font-size: 10px;
   padding: 0 4px;
   border-radius: 2px;
@@ -3277,7 +3254,7 @@ const normalizeWriteValue = () => {
 }
 
 .monospace-text {
-  font-family: 'Courier New', Courier, monospace;
+  font-family: "Courier New", Courier, monospace;
   font-size: 12px;
   color: #374151;
   letter-spacing: 0.3px;
@@ -3288,9 +3265,11 @@ const normalizeWriteValue = () => {
   0% {
     box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
   }
+
   70% {
     box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
   }
+
   100% {
     box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
   }
@@ -3301,13 +3280,16 @@ const normalizeWriteValue = () => {
 /* 1. 移除整体圆角，添加 1px 锐利边框和深色阴影 */
 .industrial-modal {
   border-radius: 0 !important;
-  border: 1px solid #94a3b8 !important; /* Slate-400 */
-  box-shadow: 4px 4px 0px rgba(0, 0, 0, 0.05) !important; /* 工业风硬阴影 */
+  border: 1px solid #94a3b8 !important;
+  /* Slate-400 */
+  box-shadow: 4px 4px 0px rgba(0, 0, 0, 0.05) !important;
+  /* 工业风硬阴影 */
 }
 
 /* 2. 头部底边框线 */
 .industrial-modal .arco-modal-header {
-  border-bottom: 1px solid #e2e8f0; /* Slate-200 */
+  border-bottom: 1px solid #e2e8f0;
+  /* Slate-200 */
   padding: 16px 20px;
 }
 
@@ -3316,9 +3298,12 @@ const normalizeWriteValue = () => {
   border-radius: 0;
   transition: all 0.2s;
 }
+
 .industrial-modal .arco-modal-close-btn:hover {
-  background-color: #fee2e2; /* Red-100 */
-  color: #dc2626; /* Red-600 */
+  background-color: #fee2e2;
+  /* Red-100 */
+  color: #dc2626;
+  /* Red-600 */
 }
 
 /* 4. 底部顶边框线（如果在 template 中手写了，这里可隐藏默认的） */
@@ -3334,24 +3319,30 @@ const normalizeWriteValue = () => {
 .industrial-form .arco-select-view-single,
 .industrial-form .arco-radio-button {
   border-radius: 0 !important;
-  border-color: #cbd5e1; /* Slate-300 */
+  border-color: #cbd5e1;
+  /* Slate-300 */
 }
 
 .industrial-form .arco-input-wrapper:focus-within,
 .industrial-form .arco-select-view-single.arco-select-view-focus {
-  border-color: #0f172a !important; /* Slate-900 聚焦时的高对比度边缘 */
+  border-color: #0f172a !important;
+  /* Slate-900 聚焦时的高对比度边缘 */
   box-shadow: none !important;
 }
 
 /* 表单布局规范 */
 .industrial-form .arco-form-item {
-  margin-bottom: 16px; /* 表单项间距 */
+  margin-bottom: 16px;
+  /* 表单项间距 */
 }
 
 .industrial-form .arco-form-item-label {
-  white-space: nowrap; /* 标签文字不换行 */
-  text-overflow: ellipsis; /* 长标签使用省略号 */
-  margin-right: 12px; /* 标签与输入框间距 */
+  white-space: nowrap;
+  /* 标签文字不换行 */
+  text-overflow: ellipsis;
+  /* 长标签使用省略号 */
+  margin-right: 12px;
+  /* 标签与输入框间距 */
 }
 
 /* 按钮直角化 */
@@ -3368,11 +3359,14 @@ const normalizeWriteValue = () => {
 }
 
 .industrial-btn-primary {
-  background-color: #0f172a !important; /* Slate-900 */
+  background-color: #0f172a !important;
+  /* Slate-900 */
   border: 1px solid #0f172a !important;
 }
+
 .industrial-btn-primary:hover {
-  background-color: #334155 !important; /* Slate-700 */
+  background-color: #334155 !important;
+  /* Slate-700 */
 }
 
 /* 外层容器：去掉边框，确保宽度 100% */
@@ -3384,35 +3378,44 @@ const normalizeWriteValue = () => {
 
 /* 核心：表格 100% 融合样式 */
 .industrial-table-fluid {
-  border-radius: 0 !important; /* 彻底去掉圆角 */
+  border-radius: 0 !important;
+  /* 彻底去掉圆角 */
 }
 
 /* 1. 移除 Arco 默认的最外层包裹边框（如果外层 div 已经有边框）
    或者：保留这个边框，但确保它紧贴浏览器边缘 */
 :deep(.arco-table-container) {
   border-radius: 0 !important;
-  border: 1px solid #e5e7eb; /* Slate-200: 统一的线构颜色 */
+  border: 1px solid #e5e7eb;
+  /* Slate-200: 统一的线构颜色 */
   /* 如果不需要最外圈线，可以设为 border: none; */
 }
 
 /* 2. 移除表格头部的额外背景和圆角，使其看起来像一个平面的切片 */
 :deep(.arco-table-th) {
-  background-color: #f8fafc; /* 浅灰色背景 */
+  background-color: #f8fafc;
+  /* 浅灰色背景 */
   border-bottom: 1px solid #e5e7eb;
   border-radius: 0 !important;
-  padding: 12px; /* 规范要求的单元格内边距 */
+  padding: 12px;
+  /* 规范要求的单元格内边距 */
   font-size: 12px;
-  font-weight: 600; /* 表头文字加粗 */
-  white-space: nowrap; /* 表头文字不得缩略 */
+  font-weight: 600;
+  /* 表头文字加粗 */
+  white-space: nowrap;
+  /* 表头文字不得缩略 */
 }
 
 /* 3. 单元格 (td) 样式：强制单行缩略 + 1px 细线 */
 :deep(.arco-table-td) {
   border-bottom: 1px solid #f1f5f9;
   border-right: 1px solid #f1f5f9;
-  white-space: nowrap; /* 强制不换行 */
-  height: 36px; /* 规范要求的行高 */
-  padding: 12px; /* 规范要求的单元格内边距 */
+  white-space: nowrap;
+  /* 强制不换行 */
+  height: 36px;
+  /* 规范要求的行高 */
+  padding: 12px;
+  /* 规范要求的单元格内边距 */
   font-size: 12px;
 }
 
@@ -3430,11 +3433,12 @@ const normalizeWriteValue = () => {
   padding: 12px 16px;
   background: #ffffff;
   border: 1px solid #e5e7eb;
-  border-bottom: none; /* 关键：去掉底边，与表格顶边融合 */
+  border-bottom: none;
+  /* 关键：去掉底边，与表格顶边融合 */
 }
 
 .left-title {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: "JetBrains Mono", monospace;
   font-size: 12px;
   font-weight: 600;
   color: #64748b;
@@ -3444,36 +3448,45 @@ const normalizeWriteValue = () => {
 
 /* 直角按钮样式 */
 .rect-btn {
-  border-radius: 0 !important; /* 彻底直角 */
+  border-radius: 0 !important;
+  /* 彻底直角 */
   font-weight: 500;
-  height: 32px; /* 主要按钮高度 */
+  height: 32px;
+  /* 主要按钮高度 */
 }
 
 .rect-btn.arco-btn-primary {
-  background-color: #0f172a !important; /* 深色工业风 */
+  background-color: #0f172a !important;
+  /* 深色工业风 */
   border: 1px solid #0f172a !important;
 }
 
 /* 次要按钮样式 */
 .rect-btn.arco-btn-outline {
-  height: 28px; /* 次要按钮高度 */
+  height: 28px;
+  /* 次要按钮高度 */
 }
 
 /* 图标按钮样式 */
 .rect-btn.arco-btn-icon {
-  width: 28px; /* 图标按钮宽度 */
-  height: 28px; /* 图标按钮高度 */
+  width: 28px;
+  /* 图标按钮宽度 */
+  height: 28px;
+  /* 图标按钮高度 */
   padding: 0;
 }
 
 /* 工业风执行按钮 */
 .industrial-btn-execute {
-  border-radius: 0 !important; /* 彻底直角 */
-  background-color: #f59e0b !important; /* 工业警示橙色，代表“写操作”有风险 */
+  border-radius: 0 !important;
+  /* 彻底直角 */
+  background-color: #f59e0b !important;
+  /* 工业警示橙色，代表“写操作”有风险 */
   border: 1px solid #d97706 !important;
   text-transform: uppercase;
   font-weight: bold;
-  height: 32px; /* 主要按钮高度 */
+  height: 32px;
+  /* 主要按钮高度 */
 }
 
 /* --- 工业风全局提示 (Industrial Message) --- */
@@ -3481,22 +3494,27 @@ const normalizeWriteValue = () => {
 /* 1. 将圆角提示框改为直角 */
 :deep(.arco-message) {
   border-radius: 0 !important;
-  box-shadow: 4px 4px 0px rgba(0, 0, 0, 0.1) !important; /* 硬阴影 */
-  border: 1px solid #1e293b; /* 深色边框 */
+  box-shadow: 4px 4px 0px rgba(0, 0, 0, 0.1) !important;
+  /* 硬阴影 */
+  border: 1px solid #1e293b;
+  /* 深色边框 */
   background-color: #ffffff;
 }
 
 /* 2. 强化图标对比度 */
 :deep(.arco-message-icon-success) {
-  color: #059669 !important; /* Emerald-600 */
+  color: #059669 !important;
+  /* Emerald-600 */
 }
+
 :deep(.arco-message-icon-error) {
-  color: #dc2626 !important; /* Red-600 */
+  color: #dc2626 !important;
+  /* Red-600 */
 }
 
 /* 3. 字体统一 */
 :deep(.arco-message-content) {
-  font-family: 'Inter', 'JetBrains Mono', 'PingFang SC', sans-serif;
+  font-family: "Inter", "JetBrains Mono", "PingFang SC", sans-serif;
   font-size: 13px;
   font-weight: 500;
   color: #1e293b;
@@ -3506,7 +3524,8 @@ const normalizeWriteValue = () => {
 .help-trigger-btn {
   color: #64748b;
   border-radius: 0;
-  height: 28px; /* 次要按钮高度 */
+  height: 28px;
+  /* 次要按钮高度 */
 }
 
 .help-trigger-btn:hover {

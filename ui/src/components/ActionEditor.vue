@@ -182,14 +182,13 @@
                <a-form-item label="日志级别">
                  <a-select 
                    v-model="action.config.level" 
-                   :options="[
-                     {label: 'Info', value: 'info'},
-                     {label: 'Warn', value: 'warn'},
-                     {label: 'Error', value: 'error'}
-                   ]" 
                    placeholder="选择级别"
                    class="rect-input"
-                 />
+                 >
+                   <a-option value="info">Info</a-option>
+                   <a-option value="warn">Warn</a-option>
+                   <a-option value="error">Error</a-option>
+                 </a-select>
                </a-form-item>
              </a-col>
              <a-col :span="24" :md="18">
@@ -320,13 +319,12 @@
                     <a-form-item label="发送策略">
                         <a-select 
                             v-model="action.config.send_strategy" 
-                            :options="[
-                                {label: 'Single', value: 'single'},
-                                {label: 'Batch', value: 'batch'}
-                            ]" 
                             placeholder="选择策略"
                             class="rect-input"
-                        />
+                        >
+                            <a-option value="single">Single</a-option>
+                            <a-option value="batch">Batch</a-option>
+                        </a-select>
                     </a-form-item>
                 </a-col>
                 <a-col :span="24">
@@ -362,14 +360,13 @@
                     <a-form-item label="Method">
                         <a-select 
                             v-model="action.config.method" 
-                            :options="[
-                                {label: 'POST', value: 'POST'},
-                                {label: 'PUT', value: 'PUT'},
-                                {label: 'GET', value: 'GET'}
-                            ]" 
                             placeholder="选择方法"
                             class="rect-input"
-                        />
+                        >
+                            <a-option value="POST">POST</a-option>
+                            <a-option value="PUT">PUT</a-option>
+                            <a-option value="GET">GET</a-option>
+                        </a-select>
                     </a-form-item>
                 </a-col>
                 <a-col :span="24" :md="18" v-if="!action.config.http_config_id">

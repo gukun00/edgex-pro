@@ -305,21 +305,92 @@ func (cm *ChannelManager) RemoveChannel(channelID string) error {
 
 // StartChannel 启动一个采集通道
 func (cm *ChannelManager) StartChannel(channelID string) error {
-	cm.mu.RLock()
-	ch, ok := cm.channels[channelID]
-	d, okDrv := cm.drivers[channelID]
-	cm.mu.RUnlock()
+	// 第一阶段：从数据库加载最新的通道、设备和点位数据
+	var ch *model.Channel
+	var d drv.Driver
 
-	if !ok || !okDrv {
-		return fmt.Errorf("channel or driver not found")
+	if cm.channelService != nil {
+		// 从 SQLite 加载完整的通道数据（包含设备和点位）
+		channels, err := cm.channelService.GetAllChannelsWithDevices(cm.ctx)
+		if err != nil {
+			zap.L().Error("从 SQLite 加载通道数据失败", zap.String("channel_id", channelID), zap.Error(err))
+			return fmt.Errorf("failed to load channel from database: %w", err)
+		}
+
+		// 查找目标通道
+		for _, c := range channels {
+			if c.ID == channelID {
+				ch = c
+				break
+			}
+		}
+
+		if ch == nil {
+			return fmt.Errorf("channel %s not found in database", channelID)
+		}
+
+		// 验证通道是否启用
+		if !ch.Enable {
+			zap.L().Info("Channel is disabled in database, skipping connection", zap.String("channel", ch.Name))
+			return nil
+		}
+
+		// 检查驱动是否存在，如果不存在则初始化
+		cm.mu.RLock()
+		driver, okDrv := cm.drivers[channelID]
+		cm.mu.RUnlock()
+
+		if !okDrv {
+			// 驱动不存在，需要初始化
+			driverInstance, driverExists := drv.GetDriver(ch.Protocol)
+			if !driverExists {
+				return fmt.Errorf("driver for protocol %s not found", ch.Protocol)
+			}
+
+			err = driverInstance.Init(model.DriverConfig{
+				ChannelID: ch.ID,
+				Protocol:  ch.Protocol,
+				Config:    ch.Config,
+			})
+			if err != nil {
+				return fmt.Errorf("failed to init driver: %w", err)
+			}
+
+			// 更新内存缓存
+			cm.mu.Lock()
+			cm.channels[ch.ID] = ch
+			cm.drivers[ch.ID] = driverInstance
+			cm.driverMus[ch.ID] = &sync.Mutex{}
+			cm.mu.Unlock()
+
+			d = driverInstance
+		} else {
+			// 驱动存在，更新内存中的通道数据（确保点位是最新的）
+			cm.mu.Lock()
+			cm.channels[ch.ID] = ch
+			cm.mu.Unlock()
+
+			d = driver
+		}
+	} else {
+		// 降级：从内存中获取（兼容模式）
+		cm.mu.RLock()
+		var ok, okDrv bool
+		ch, ok = cm.channels[channelID]
+		d, okDrv = cm.drivers[channelID]
+		cm.mu.RUnlock()
+
+		if !ok || !okDrv {
+			return fmt.Errorf("channel or driver not found")
+		}
+
+		if !ch.Enable {
+			zap.L().Info("Channel is disabled, skipping connection", zap.String("channel", ch.Name))
+			return nil
+		}
 	}
 
-	if !ch.Enable {
-		zap.L().Info("Channel is disabled, skipping connection", zap.String("channel", ch.Name))
-		return nil
-	}
-
-	// 连接驱动
+	// 第二阶段：连接驱动
 	err := d.Connect(cm.ctx)
 	if err != nil {
 		zap.L().Error("Failed to connect driver for channel", zap.String("channel", ch.Name), zap.Error(err))
@@ -327,11 +398,17 @@ func (cm *ChannelManager) StartChannel(channelID string) error {
 	}
 	zap.L().Info("Driver connected for channel", zap.String("channel", ch.Name))
 
-	// 为该通道下的每个设备启动采集循环
+	// 第三阶段：为该通道下的每个设备启动采集循环
 	for i := range ch.Devices {
 		dev := &ch.Devices[i]
 		if !dev.Enable {
 			zap.L().Info("Device is disabled, skipping", zap.String("device", dev.Name), zap.String("channel", ch.Name))
+			continue
+		}
+
+		// 验证设备是否有位配置
+		if len(dev.Points) == 0 {
+			zap.L().Warn("Device has no points configured, skipping", zap.String("device", dev.Name))
 			continue
 		}
 
@@ -686,43 +763,107 @@ func (cm *ChannelManager) GetDevice(channelID, deviceID string) *model.Device {
 	return nil
 }
 
-// GetDevicePoints 获取指定设备的所有点位数据
+// GetDevicePoints 该函数采用两级缓存策略：优先从内存中的 ChannelManager 获取设备和驱动实例，
+// 如果未找到则降级到数据库查询并动态初始化驱动。函数会执行实际的点位读取操作，
+// 并根据读取结果更新设备状态机的状态。
+//
+// 参数说明：
+//   - channelID: 通道ID，用于定位所属的通信通道
+//   - deviceID: 设备ID，用于定位具体的采集设备
+//
+// 返回值说明：
+//   - []model.PointData: 点位数据列表，包含每个点位的最新读取值、质量状态和时间戳
+//   - error: 错误信息，当通道不存在、驱动不可用或数据库查询失败时返回错误
+//
+// 处理流程：
+//  1. 在内存缓存中查找通道、驱动和设备
+//  2. 提取设备的 slave_id 配置（用于 Modbus 等协议）
+//  3. 如果缓存未命中，从数据库加载设备和点位信息，并初始化驱动
+//  4. 根据设备在线状态动态调整读取超时时间
+//  5. 执行点位批量读取操作
+//  6. 将读取结果转换为 PointData 格式，统计成功/失败数量
+//  7. 更新设备状态机（FinalizeCollect）
+//  8. 返回点位数据列表（即使部分点位读取失败也返回数据，质量标记为 Bad）
 func (cm *ChannelManager) GetDevicePoints(channelID, deviceID string) ([]model.PointData, error) {
-	cm.mu.RLock()
+	var d drv.Driver
+	var mu *sync.Mutex
+	var foundDev *model.Device
+	var slaveID uint8
+	var node *DeviceNodeTemplate
+	var points []model.Point
 
-	// 1. 获取 Channel 和 Driver
+	// 第一阶段：从内存缓存中查找通道、驱动和设备信息
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	ch, ok := cm.channels[channelID]
 	d, okDrv := cm.drivers[channelID]
 	mu, okMu := cm.driverMus[channelID]
 
-	if !ok || !okDrv {
-		cm.mu.RUnlock()
-		return nil, fmt.Errorf("channel not found")
-	}
+	if ok && okDrv {
+		for i := range ch.Devices {
+			if ch.Devices[i].ID == deviceID {
+				foundDev = &ch.Devices[i]
+				break
+			}
+		}
 
-	// 2. 查找设备 (直接在 map/slice 中查找，避免 GetDevice 的锁开销和指针逃逸问题)
-	var foundDev *model.Device
-	for i := range ch.Devices {
-		if ch.Devices[i].ID == deviceID {
-			foundDev = &ch.Devices[i]
-			break
+		if foundDev != nil {
+			slaveIDVal := foundDev.Config["slave_id"]
+			if slaveIDVal != nil {
+				switch val := slaveIDVal.(type) {
+				case float64:
+					slaveID = uint8(val)
+				case int:
+					slaveID = uint8(val)
+				case int64:
+					slaveID = uint8(val)
+				case uint8:
+					slaveID = val
+				case string:
+					if i, err := strconv.Atoi(val); err == nil {
+						slaveID = uint8(i)
+					}
+				}
+			}
+			node = cm.stateManager.GetNode(deviceID)
 		}
 	}
 
-	if foundDev == nil {
-		cm.mu.RUnlock()
-		return nil, fmt.Errorf("device not found")
+	// 第二阶段：如果缓存未命中或设备无点位配置，从数据库加载并初始化驱动
+	if !ok || !okDrv {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		var err error
+		var channel *model.Channel
+
+		// 从数据库加载通道、设备信息和点位信息
+		channel, foundDev, points, err = cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get device and points from database: %w", err)
+		}
+
+		driverInstance, driverExists := drv.GetDriver(channel.Protocol)
+		if !driverExists {
+			return nil, fmt.Errorf("driver for protocol %s not found", channel.Protocol)
+		}
+
+		err = driverInstance.Init(model.DriverConfig{
+			ChannelID: channel.ID,
+			Protocol:  channel.Protocol,
+			Config:    channel.Config,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("failed to init driver: %w", err)
+		}
+
+		d = driverInstance
+		mu = &sync.Mutex{}
+		okMu = false
 	}
-
-	// 3. 复制必要的数据 (避免持有锁进行 IO，也避免竞态条件)
-	pointsCopy := make([]model.Point, len(foundDev.Points))
-	copy(pointsCopy, foundDev.Points)
-
-	slaveIDVal := foundDev.Config["slave_id"]
-	devID := foundDev.ID
-	// 提前复制 slave_id 值，避免释放锁后指针无效
-	slaveID := uint8(0)
-	if slaveIDVal != nil {
+	// 从设备配置中获取从机ID
+	if slaveIDVal, exists := foundDev.Config["slave_id"]; exists {
 		switch val := slaveIDVal.(type) {
 		case float64:
 			slaveID = uint8(val)
@@ -737,61 +878,62 @@ func (cm *ChannelManager) GetDevicePoints(channelID, deviceID string) ([]model.P
 				slaveID = uint8(i)
 			}
 		}
+
+	} else {
+		points = foundDev.Points
 	}
-	// 获取节点以便后续根据读取结果更新状态
-	node := cm.stateManager.GetNode(devID)
 
-	cm.mu.RUnlock() // 释放 ChannelManager 锁
+	if d == nil {
+		return nil, fmt.Errorf("driver not available")
+	}
 
-	// 4. 互斥锁保护驱动访问
+	if len(points) == 0 {
+		zap.L().Warn("No points found for device", zap.String("device_id", deviceID))
+		return []model.PointData{}, nil
+	}
+
+	// 第三阶段：加锁保护驱动访问，设置设备配置和从机ID
 	if okMu {
+		mu.Lock()
+		defer mu.Unlock()
+	} else {
 		mu.Lock()
 		defer mu.Unlock()
 	}
 
-	// 设置从机 ID（如果是 Modbus）
-	if slaveIDVal != nil {
-		if slaveIDUint, ok := slaveIDVal.(float64); ok {
-			d.SetSlaveID(uint8(slaveIDUint))
-		} else if slaveIDInt, ok := slaveIDVal.(int); ok {
-			d.SetSlaveID(uint8(slaveIDInt))
-		}
+	if slaveID > 0 {
+		d.SetSlaveID(slaveID)
 	}
 
-	// 设置设备配置 (BACnet 等需要 IP/Port)
-	// For BACnet, add _internal_device_id to map string device ID to BACnet instance ID
 	configCopy := make(map[string]any)
 	for k, v := range foundDev.Config {
 		configCopy[k] = v
 	}
-	configCopy["_internal_device_id"] = devID
+	configCopy["_internal_device_id"] = deviceID
 	d.SetDeviceConfig(configCopy)
 
-	// Ensure DeviceID is set on points for the driver
-	for i := range pointsCopy {
-		pointsCopy[i].DeviceID = devID
+	for i := range points {
+		points[i].DeviceID = deviceID
 	}
 
-	// 读取点位数据
+	// 第四阶段：根据设备在线状态动态调整读取超时时间
 	timeout := 5 * time.Second
 	if node != nil && node.Runtime.State != NodeStateOnline {
 		timeout = 200 * time.Millisecond
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
+	readCtx, readCancel := context.WithTimeout(context.Background(), timeout)
+	defer readCancel()
 
-	results, err := d.ReadPoints(ctx, pointsCopy)
+	results, err := d.ReadPoints(readCtx, points)
 	if err != nil {
 		zap.L().Warn("Failed to read points for device", zap.String("device_id", deviceID), zap.Error(err))
-		// Don't return error, return points with Bad quality so user can still manage them
 	}
 
-	// 转换为 PointData 格式
-	points := make([]model.PointData, 0, len(pointsCopy))
+	// 第五阶段：将读取结果转换为 PointData 格式，构建结果映射表
+	pointsData := make([]model.PointData, 0, len(points))
 	now := time.Now()
 
-	// 构建结果 map 以便快速查找
 	resultMap := make(map[string]model.Value)
 	if results != nil {
 		for _, result := range results {
@@ -799,10 +941,10 @@ func (cm *ChannelManager) GetDevicePoints(channelID, deviceID string) ([]model.P
 		}
 	}
 
-	// 按配置顺序返回点位数据
+	// 第六阶段：遍历所有点位，填充读取值和质量状态，统计成功/失败数量
 	successCount := 0
 	failCount := 0
-	for _, point := range pointsCopy {
+	for _, point := range points {
 		pd := model.PointData{
 			ID:           point.ID,
 			Name:         point.Name,
@@ -813,12 +955,11 @@ func (cm *ChannelManager) GetDevicePoints(channelID, deviceID string) ([]model.P
 			DataType:     point.DataType,
 			Unit:         point.Unit,
 			Timestamp:    now,
-			Quality:      "Bad", // Default to Bad if read failed
+			Quality:      "Bad",
 			Value:        0.0,
 			ReadWrite:    point.ReadWrite,
 		}
 
-		// 从结果中获取实际读取的值
 		if result, exists := resultMap[point.ID]; exists {
 			pd.Value = result.Value
 			pd.Quality = result.Quality
@@ -831,14 +972,13 @@ func (cm *ChannelManager) GetDevicePoints(channelID, deviceID string) ([]model.P
 				failCount++
 			}
 		} else {
-			// 未返回视为失败一次
 			failCount++
 		}
 
-		points = append(points, pd)
+		pointsData = append(pointsData, pd)
 	}
 
-	// 根据读点结果立即修正设备状态：一次成功即可恢复 Online
+	// 第七阶段：更新设备状态机，根据采集结果修正设备在线状态
 	if node != nil {
 		collectCtx := &CollectContext{
 			TotalCmd:   successCount + failCount,
@@ -848,7 +988,169 @@ func (cm *ChannelManager) GetDevicePoints(channelID, deviceID string) ([]model.P
 		cm.stateManager.FinalizeCollect(node, collectCtx)
 	}
 
-	return points, nil
+	return pointsData, nil
+
+	//cm.mu.RLock()
+	//
+	//// 1. 获取 Channel 和 Driver
+	//ch, ok := cm.channels[channelID]
+	//d, okDrv := cm.drivers[channelID]
+	//mu, okMu := cm.driverMus[channelID]
+	//
+	//if !ok || !okDrv {
+	//	cm.mu.RUnlock()
+	//	return nil, fmt.Errorf("channel not found")
+	//}
+	//
+	//// 2. 查找设备 (直接在 map/slice 中查找，避免 GetDevice 的锁开销和指针逃逸问题)
+	//var foundDev *model.Device
+	//for i := range ch.Devices {
+	//	if ch.Devices[i].ID == deviceID {
+	//		foundDev = &ch.Devices[i]
+	//		break
+	//	}
+	//}
+	//
+	//if foundDev == nil {
+	//	cm.mu.RUnlock()
+	//	return nil, fmt.Errorf("device not found")
+	//}
+	//
+	//// 3. 复制必要的数据 (避免持有锁进行 IO，也避免竞态条件)
+	//pointsCopy := make([]model.Point, len(foundDev.Points))
+	//copy(pointsCopy, foundDev.Points)
+	//
+	//slaveIDVal := foundDev.Config["slave_id"]
+	//devID := foundDev.ID
+	//// 提前复制 slave_id 值，避免释放锁后指针无效
+	//slaveID := uint8(0)
+	//if slaveIDVal != nil {
+	//	switch val := slaveIDVal.(type) {
+	//	case float64:
+	//		slaveID = uint8(val)
+	//	case int:
+	//		slaveID = uint8(val)
+	//	case int64:
+	//		slaveID = uint8(val)
+	//	case uint8:
+	//		slaveID = val
+	//	case string:
+	//		if i, err := strconv.Atoi(val); err == nil {
+	//			slaveID = uint8(i)
+	//		}
+	//	}
+	//}
+	//// 获取节点以便后续根据读取结果更新状态
+	//node := cm.stateManager.GetNode(devID)
+	//
+	//cm.mu.RUnlock() // 释放 ChannelManager 锁
+	//
+	//// 4. 互斥锁保护驱动访问
+	//if okMu {
+	//	mu.Lock()
+	//	defer mu.Unlock()
+	//}
+	//
+	//// 设置从机 ID（如果是 Modbus）
+	//if slaveIDVal != nil {
+	//	if slaveIDUint, ok := slaveIDVal.(float64); ok {
+	//		d.SetSlaveID(uint8(slaveIDUint))
+	//	} else if slaveIDInt, ok := slaveIDVal.(int); ok {
+	//		d.SetSlaveID(uint8(slaveIDInt))
+	//	}
+	//}
+	//
+	//// 设置设备配置 (BACnet 等需要 IP/Port)
+	//// For BACnet, add _internal_device_id to map string device ID to BACnet instance ID
+	//configCopy := make(map[string]any)
+	//for k, v := range foundDev.Config {
+	//	configCopy[k] = v
+	//}
+	//configCopy["_internal_device_id"] = devID
+	//d.SetDeviceConfig(configCopy)
+	//
+	//// Ensure DeviceID is set on points for the driver
+	//for i := range pointsCopy {
+	//	pointsCopy[i].DeviceID = devID
+	//}
+	//
+	//// 读取点位数据
+	//timeout := 5 * time.Second
+	//if node != nil && node.Runtime.State != NodeStateOnline {
+	//	timeout = 200 * time.Millisecond
+	//}
+	//
+	//ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	//defer cancel()
+	//
+	//results, err := d.ReadPoints(ctx, pointsCopy)
+	//if err != nil {
+	//	zap.L().Warn("Failed to read points for device", zap.String("device_id", deviceID), zap.Error(err))
+	//	// Don't return error, return points with Bad quality so user can still manage them
+	//}
+	//
+	//// 转换为 PointData 格式
+	//points := make([]model.PointData, 0, len(pointsCopy))
+	//now := time.Now()
+	//
+	//// 构建结果 map 以便快速查找
+	//resultMap := make(map[string]model.Value)
+	//if results != nil {
+	//	for _, result := range results {
+	//		resultMap[result.PointID] = result
+	//	}
+	//}
+	//
+	//// 按配置顺序返回点位数据
+	//successCount := 0
+	//failCount := 0
+	//for _, point := range pointsCopy {
+	//	pd := model.PointData{
+	//		ID:           point.ID,
+	//		Name:         point.Name,
+	//		SlaveID:      slaveID,
+	//		RegisterType: point.RegisterType.String(),
+	//		FunctionCode: point.FunctionCode,
+	//		Address:      point.Address,
+	//		DataType:     point.DataType,
+	//		Unit:         point.Unit,
+	//		Timestamp:    now,
+	//		Quality:      "Bad", // Default to Bad if read failed
+	//		Value:        0.0,
+	//		ReadWrite:    point.ReadWrite,
+	//	}
+	//
+	//	// 从结果中获取实际读取的值
+	//	if result, exists := resultMap[point.ID]; exists {
+	//		pd.Value = result.Value
+	//		pd.Quality = result.Quality
+	//		if !result.TS.IsZero() {
+	//			pd.Timestamp = result.TS
+	//		}
+	//		if pd.Quality == "Good" {
+	//			successCount++
+	//		} else {
+	//			failCount++
+	//		}
+	//	} else {
+	//		// 未返回视为失败一次
+	//		failCount++
+	//	}
+	//
+	//	points = append(points, pd)
+	//}
+	//
+	//// 根据读点结果立即修正设备状态：一次成功即可恢复 Online
+	//if node != nil {
+	//	collectCtx := &CollectContext{
+	//		TotalCmd:   successCount + failCount,
+	//		SuccessCmd: successCount,
+	//		FailCmd:    failCount,
+	//	}
+	//	cm.stateManager.FinalizeCollect(node, collectCtx)
+	//}
+	//
+	//return points, nil
 }
 
 // validateDeviceInterval 验证设备采集间隔
@@ -1678,8 +1980,35 @@ func (cm *ChannelManager) AddPoint(channelID, deviceID string, point *model.Poin
 	defer cm.mu.Unlock()
 
 	ch, ok := cm.channels[channelID]
+	inMemory := ok // 标记是否在内存中
+
 	if !ok {
-		return fmt.Errorf("channel not found")
+		// 如果内存中没有，尝试从数据库加载
+		if cm.channelService != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			dbChannel, dbDevice, dbPoints, err := cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
+			if err != nil {
+				return fmt.Errorf("channel not found in memory or database: %w", err)
+			}
+			// 构建临时通道对象用于验证和更新数据库
+			ch = &model.Channel{
+				ID:       dbChannel.ID,
+				Name:     dbChannel.Name,
+				Protocol: dbChannel.Protocol,
+				Enable:   dbChannel.Enable,
+				Config:   dbChannel.Config,
+				Devices: []model.Device{
+					{
+						ID:     dbDevice.ID,
+						Name:   dbDevice.Name,
+						Points: dbPoints,
+					},
+				},
+			}
+		} else {
+			return fmt.Errorf("channel not found")
+		}
 	}
 
 	idx := -1
@@ -1710,17 +2039,34 @@ func (cm *ChannelManager) AddPoint(channelID, deviceID string, point *model.Poin
 	// Add point
 	dev.Points = append(dev.Points, *point)
 
-	// 更新设备文件
-	if dev.DeviceFile != "" {
-		if err := saveDeviceToFile(dev.DeviceFile, dev, ch.Protocol); err != nil {
-			zap.L().Warn("Failed to update device file", zap.String("file", dev.DeviceFile), zap.Error(err))
+	// 预初始化点位指标（可选，让前端能立即看到点位）
+	if mc := model.GetGlobalMetricsCollector(); mc != nil {
+		mc.RecordPointDebug(channelID, point.ID, []byte{}, nil, "Unknown")
+	}
+
+	// 更新 SQLite 数据库
+	if cm.channelService != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := cm.channelService.CreatePoint(ctx, *point, deviceID, channelID); err != nil {
+			zap.L().Warn("Failed to create point in database", zap.String("point_id", point.ID), zap.Error(err))
 		} else {
-			zap.L().Info("Device file updated", zap.String("file", dev.DeviceFile))
+			zap.L().Info("Point created in database", zap.String("point_id", point.ID))
 		}
 	}
 
-	// Restart device to apply changes
-	return cm.restartDeviceLocked(ch, idx)
+	// 只有在内存中的通道才重启设备
+	if inMemory {
+		zap.L().Info("Restarting device to apply new point",
+			zap.String("device_id", deviceID),
+			zap.String("point_id", point.ID),
+			zap.Int("total_points", len(dev.Points)))
+		return cm.restartDeviceLocked(ch, idx)
+	}
+	zap.L().Info("Point added but device not in memory, skipping restart",
+		zap.String("device_id", deviceID),
+		zap.String("point_id", point.ID))
+	return nil
 }
 
 // AddPoints 批量添加点位到设备（单次重启）
@@ -1729,8 +2075,35 @@ func (cm *ChannelManager) AddPoints(channelID, deviceID string, points []model.P
 	defer cm.mu.Unlock()
 
 	ch, ok := cm.channels[channelID]
+	inMemory := ok // 标记是否在内存中
+
 	if !ok {
-		return fmt.Errorf("channel not found")
+		// 如果内存中没有，尝试从数据库加载
+		if cm.channelService != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			dbChannel, dbDevice, dbPoints, err := cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
+			if err != nil {
+				return fmt.Errorf("channel not found in memory or database: %w", err)
+			}
+			// 构建临时通道对象用于验证和更新数据库
+			ch = &model.Channel{
+				ID:       dbChannel.ID,
+				Name:     dbChannel.Name,
+				Protocol: dbChannel.Protocol,
+				Enable:   dbChannel.Enable,
+				Config:   dbChannel.Config,
+				Devices: []model.Device{
+					{
+						ID:     dbDevice.ID,
+						Name:   dbDevice.Name,
+						Points: dbPoints,
+					},
+				},
+			}
+		} else {
+			return fmt.Errorf("channel not found")
+		}
 	}
 
 	idx := -1
@@ -1769,17 +2142,24 @@ func (cm *ChannelManager) AddPoints(channelID, deviceID string, points []model.P
 	// 追加到设备点位列表
 	dev.Points = append(dev.Points, points...)
 
-	// 更新设备文件
-	if dev.DeviceFile != "" {
-		if err := saveDeviceToFile(dev.DeviceFile, dev, ch.Protocol); err != nil {
-			zap.L().Warn("Failed to update device file", zap.String("file", dev.DeviceFile), zap.Error(err))
-		} else {
-			zap.L().Info("Device file updated", zap.String("file", dev.DeviceFile))
+	// 批量更新 SQLite 数据库
+	if cm.channelService != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		for _, point := range points {
+			if err := cm.channelService.CreatePoint(ctx, point, deviceID, channelID); err != nil {
+				zap.L().Warn("Failed to create point in database", zap.String("point_id", point.ID), zap.Error(err))
+			} else {
+				zap.L().Info("Point created in database", zap.String("point_id", point.ID))
+			}
 		}
 	}
 
-	// 单次重启设备应用变更
-	return cm.restartDeviceLocked(ch, idx)
+	// 只有在内存中的通道才重启设备
+	if inMemory {
+		return cm.restartDeviceLocked(ch, idx)
+	}
+	return nil
 }
 
 // UpdatePoint 更新设备点位
@@ -1789,7 +2169,32 @@ func (cm *ChannelManager) UpdatePoint(channelID, deviceID string, point *model.P
 
 	ch, ok := cm.channels[channelID]
 	if !ok {
-		return fmt.Errorf("channel not found")
+		// 如果内存中没有，尝试从数据库加载
+		if cm.channelService != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			dbChannel, dbDevice, dbPoints, err := cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
+			if err != nil {
+				return fmt.Errorf("channel not found in memory or database: %w", err)
+			}
+			// 构建临时通道对象用于验证和更新数据库
+			ch = &model.Channel{
+				ID:       dbChannel.ID,
+				Name:     dbChannel.Name,
+				Protocol: dbChannel.Protocol,
+				Enable:   dbChannel.Enable,
+				Config:   dbChannel.Config,
+				Devices: []model.Device{
+					{
+						ID:     dbDevice.ID,
+						Name:   dbDevice.Name,
+						Points: dbPoints,
+					},
+				},
+			}
+		} else {
+			return fmt.Errorf("channel not found")
+		}
 	}
 
 	idx := -1
@@ -1824,12 +2229,14 @@ func (cm *ChannelManager) UpdatePoint(channelID, deviceID string, point *model.P
 
 	dev.Points[pointIdx] = *point
 
-	// 更新设备文件
-	if dev.DeviceFile != "" {
-		if err := saveDeviceToFile(dev.DeviceFile, dev, ch.Protocol); err != nil {
-			zap.L().Warn("Failed to update device file", zap.String("file", dev.DeviceFile), zap.Error(err))
+	// 更新 SQLite 数据库
+	if cm.channelService != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := cm.channelService.UpdatePoint(ctx, *point, deviceID, channelID); err != nil {
+			zap.L().Warn("Failed to update point in database", zap.String("point_id", point.ID), zap.Error(err))
 		} else {
-			zap.L().Info("Device file updated", zap.String("file", dev.DeviceFile))
+			zap.L().Info("Point updated in database", zap.String("point_id", point.ID))
 		}
 	}
 
@@ -1844,7 +2251,32 @@ func (cm *ChannelManager) RemovePoint(channelID, deviceID, pointID string) error
 
 	ch, ok := cm.channels[channelID]
 	if !ok {
-		return fmt.Errorf("channel not found")
+		// 如果内存中没有，尝试从数据库加载
+		if cm.channelService != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			dbChannel, dbDevice, dbPoints, err := cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
+			if err != nil {
+				return fmt.Errorf("channel not found in memory or database: %w", err)
+			}
+			// 构建临时通道对象用于更新数据库
+			ch = &model.Channel{
+				ID:       dbChannel.ID,
+				Name:     dbChannel.Name,
+				Protocol: dbChannel.Protocol,
+				Enable:   dbChannel.Enable,
+				Config:   dbChannel.Config,
+				Devices: []model.Device{
+					{
+						ID:     dbDevice.ID,
+						Name:   dbDevice.Name,
+						Points: dbPoints,
+					},
+				},
+			}
+		} else {
+			return fmt.Errorf("channel not found")
+		}
 	}
 
 	idx := -1
@@ -1874,12 +2306,14 @@ func (cm *ChannelManager) RemovePoint(channelID, deviceID, pointID string) error
 
 	dev.Points = append(dev.Points[:pointIdx], dev.Points[pointIdx+1:]...)
 
-	// 更新设备文件
-	if dev.DeviceFile != "" {
-		if err := saveDeviceToFile(dev.DeviceFile, dev, ch.Protocol); err != nil {
-			zap.L().Warn("Failed to update device file", zap.String("file", dev.DeviceFile), zap.Error(err))
+	// 更新 SQLite 数据库
+	if cm.channelService != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := cm.channelService.DeletePoint(ctx, pointID, deviceID); err != nil {
+			zap.L().Warn("Failed to delete point from database", zap.String("point_id", pointID), zap.Error(err))
 		} else {
-			zap.L().Info("Device file updated", zap.String("file", dev.DeviceFile))
+			zap.L().Info("Point deleted from database", zap.String("point_id", pointID))
 		}
 	}
 
@@ -1894,7 +2328,32 @@ func (cm *ChannelManager) RemovePoints(channelID, deviceID string, pointIDs []st
 
 	ch, ok := cm.channels[channelID]
 	if !ok {
-		return fmt.Errorf("channel not found")
+		// 如果内存中没有，尝试从数据库加载
+		if cm.channelService != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			dbChannel, dbDevice, dbPoints, err := cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
+			if err != nil {
+				return fmt.Errorf("channel not found in memory or database: %w", err)
+			}
+			// 构建临时通道对象用于更新数据库
+			ch = &model.Channel{
+				ID:       dbChannel.ID,
+				Name:     dbChannel.Name,
+				Protocol: dbChannel.Protocol,
+				Enable:   dbChannel.Enable,
+				Config:   dbChannel.Config,
+				Devices: []model.Device{
+					{
+						ID:     dbDevice.ID,
+						Name:   dbDevice.Name,
+						Points: dbPoints,
+					},
+				},
+			}
+		} else {
+			return fmt.Errorf("channel not found")
+		}
 	}
 
 	idx := -1
@@ -1932,12 +2391,14 @@ func (cm *ChannelManager) RemovePoints(channelID, deviceID string, pointIDs []st
 
 	dev.Points = newPoints
 
-	// 更新设备文件
-	if dev.DeviceFile != "" {
-		if err := saveDeviceToFile(dev.DeviceFile, dev, ch.Protocol); err != nil {
-			zap.L().Warn("Failed to update device file", zap.String("file", dev.DeviceFile), zap.Error(err))
+	// 更新 SQLite 数据库
+	if cm.channelService != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := cm.channelService.DeletePointsBatch(ctx, pointIDs, deviceID); err != nil {
+			zap.L().Warn("Failed to delete points from database", zap.Int("count", len(pointIDs)), zap.Error(err))
 		} else {
-			zap.L().Info("Device file updated", zap.String("file", dev.DeviceFile))
+			zap.L().Info("Points deleted from database", zap.Int("count", len(pointIDs)))
 		}
 	}
 

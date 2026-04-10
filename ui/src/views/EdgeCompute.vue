@@ -232,13 +232,12 @@
                                 <a-select 
                                     v-model="currentRule.type" 
                                     class="rect-input"
-                                    :options="[
-                                        {label: 'Threshold (阈值触发)', value: 'threshold'},
-                                        {label: 'Calculation (计算公式)', value: 'calculation'},
-                                        {label: 'Window (时间/计数窗口)', value: 'window'},
-                                        {label: 'State (状态持续)', value: 'state'}
-                                    ]" 
-                                />
+                                >
+                                    <a-option value="threshold">Threshold (阈值触发)</a-option>
+                                    <a-option value="calculation">Calculation (计算公式)</a-option>
+                                    <a-option value="window">Window (时间/计数窗口)</a-option>
+                                    <a-option value="state">State (状态持续)</a-option>
+                                </a-select>
                             </a-form-item>
                         </a-col>
                         <a-col :span="6">
@@ -251,8 +250,10 @@
                                 <a-select
                                     v-model="currentRule.trigger_mode"
                                     class="rect-input"
-                                    :options="[{label: '始终触发', value: 'always'}, {label: '仅状态改变时触发', value: 'on_change'}]"
-                                />
+                                >
+                                    <a-option value="always">始终触发</a-option>
+                                    <a-option value="on_change">仅状态改变时触发</a-option>
+                                </a-select>
                             </a-form-item>
                         </a-col>
                         <a-col :span="6">
@@ -260,8 +261,13 @@
                                 <a-select
                                     v-model="currentRule.check_interval"
                                     class="rect-input"
-                                    :options="['1s', '5s', '10s', '30s', '1m']"
-                                />
+                                >
+                                    <a-option value="1s">1s</a-option>
+                                    <a-option value="5s">5s</a-option>
+                                    <a-option value="10s">10s</a-option>
+                                    <a-option value="30s">30s</a-option>
+                                    <a-option value="1m">1m</a-option>
+                                </a-select>
                             </a-form-item>
                         </a-col>
                     </a-row>
@@ -338,7 +344,10 @@
                     <a-row :gutter="16">
                         <a-col :span="8">
                             <a-form-item field="window.type" label="窗口类型">
-                                <a-select v-model="currentRule.window.type" :options="['sliding', 'tumbling']" class="rect-input" />
+                                <a-select v-model="currentRule.window.type" class="rect-input">
+                                    <a-option value="sliding">sliding</a-option>
+                                    <a-option value="tumbling">tumbling</a-option>
+                                </a-select>
                             </a-form-item>
                         </a-col>
                         <a-col :span="8">
@@ -348,7 +357,14 @@
                         </a-col>
                         <a-col :span="8">
                             <a-form-item field="window.aggr_func" label="聚合函数">
-                                <a-select v-model="currentRule.window.aggr_func" :options="['avg', 'min', 'max', 'sum', 'count', 'rate']" class="rect-input" />
+                                <a-select v-model="currentRule.window.aggr_func" class="rect-input">
+                                    <a-option value="avg">avg</a-option>
+                                    <a-option value="min">min</a-option>
+                                    <a-option value="max">max</a-option>
+                                    <a-option value="sum">sum</a-option>
+                                    <a-option value="count">count</a-option>
+                                    <a-option value="rate">rate</a-option>
+                                </a-select>
                             </a-form-item>
                         </a-col>
                     </a-row>

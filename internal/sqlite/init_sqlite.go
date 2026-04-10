@@ -20,6 +20,12 @@ func CreateSQLiteDB() {
 	dbPath := filepath.Join(projectRoot, "data", "edgex_channel.db")
 	log.Printf("Using database path: %s", dbPath)
 
+	//判断数据库是否存在，如果存在就退出不执行了
+	if _, err := os.Stat(dbPath); err == nil {
+		log.Println("数据库已存在，跳过创建")
+		return
+	}
+
 	// 确保 data 目录存在
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0755); err != nil {
 		log.Fatalf("创建数据目录失败: %v", err)
@@ -222,7 +228,28 @@ func CreateSQLiteDB() {
 		fail_count, success_count, state, update_time
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
-	channelConfigJSON := `{"ip": "192.168.1.100", "port": 502}`
+
+	//解释：
+	//channelConfigJSON := `{
+	//  "baudRate": 9600,              // 波特率（串口通信）
+	//  "byte_order_4": "ABCD",        // 4字节数据的字节序
+	//  "connectionType": "serial",    // 连接类型：serial/tcp
+	//  "dataBits": 8,                 // 数据位
+	//  "enableSmartProbe": true,      // 启用智能探测
+	//  "instruction_interval": 10,    // 指令间隔（毫秒）
+	//  "max_retries": 3,              // 最大重试次数
+	//  "parity": "E",                 // 校验位：E=偶校验, O=奇校验, N=无校验
+	//  "probeEnableMTU": true,        // 启用MTU探测
+	//  "probeMaxConsecutive": 20,     // 最大连续探测次数
+	//  "probeMaxDepth": 6,            // 最大探测深度
+	//  "probeTimeout": 3000,          // 探测超时时间（毫秒）
+	//  "retry_interval": 100,         // 重试间隔（毫秒）
+	//  "start_address": 1,            // 起始地址
+	//  "stopBits": 1,                 // 停止位
+	//  "url": "tcp://127.0.0.1:502"  // 连接URL
+	//}`
+	//不能有空格相关的东西
+	channelConfigJSON := `{"baudRate":9600,"byte_order_4":"ABCD","connectionType":"serial","dataBits":8,"enableSmartProbe":true,"instruction_interval":10,"max_retries":3,"parity":"E","probeEnableMTU":true,"probeMaxConsecutive":20,"probeMaxDepth":6,"probeTimeout":3000,"retry_interval":100,"start_address":1,"stopBits":1,"url":"tcp://127.0.0.1:502"}`
 	_, err = db.ExecContext(
 		context.Background(),
 		insertChannelSQL,

@@ -12,5 +12,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.spec.js']
+  },
+   // 开启源码映射，调试必备
+  build: {
+    sourcemap: true
   }
 })

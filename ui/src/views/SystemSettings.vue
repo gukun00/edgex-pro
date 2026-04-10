@@ -13,7 +13,8 @@
     <!-- 时间同步 -->
     <TimeSettings 
       v-if="activeTab === 'time'" 
-      v-model="timeConfig"
+      :model-value="timeConfig"
+      @update:model-value="val => Object.assign(timeConfig, val)"
       @save="saveConfig"
     />
 
@@ -33,14 +34,16 @@
     <!-- 高可用集群 -->
     <HASettings 
       v-if="activeTab === 'ha'" 
-      v-model="haConfig"
+      :model-value="haConfig"
+      @update:model-value="val => Object.assign(haConfig, val)"
       @save="saveConfig"
     />
 
     <!-- 主机设置 -->
     <HostnameSettings 
       v-if="activeTab === 'hostname'" 
-      v-model="hostnameConfig"
+      :model-value="hostnameConfig"
+      @update:model-value="val => Object.assign(hostnameConfig, val)"
       :network-interfaces="networkInterfaces"
       @save="saveConfig"
     />
@@ -48,7 +51,8 @@
     <!-- LDAP 认证 -->
     <LDAPSettings 
       v-if="activeTab === 'ldap'" 
-      v-model="ldapConfig"
+      :model-value="ldapConfig"
+      @update:model-value="val => Object.assign(ldapConfig, val)"
       @save="saveConfig"
     />
 

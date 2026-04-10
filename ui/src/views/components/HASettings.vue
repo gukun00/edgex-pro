@@ -15,7 +15,11 @@
         <a-row :gutter="16">
           <a-col :span="8">
             <a-form-item field="heartbeat_type" label="心跳类型">
-              <a-select v-model="haConfig.heartbeat_type" :options="[{ label: 'TCP', value: 'TCP' }, { label: 'UDP', value: 'UDP' }, { label: 'HTTP', value: 'HTTP' }]" class="rect-input" />
+              <a-select v-model="haConfig.heartbeat_type" class="rect-input">
+                <a-option value="TCP">TCP</a-option>
+                <a-option value="UDP">UDP</a-option>
+                <a-option value="HTTP">HTTP</a-option>
+              </a-select>
             </a-form-item>
           </a-col>
           <a-col :span="8">

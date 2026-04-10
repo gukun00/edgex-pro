@@ -38,7 +38,10 @@
           </a-col>
           <a-col :span="12">
             <a-form-item field="manual.timezone" label="时区">
-              <a-select v-model="timeConfig.manual.timezone" :options="[{label:'亚洲/上海', value:'Asia/Shanghai'}, {label:'UTC', value:'UTC'}]" class="rect-input" />
+              <a-select v-model="timeConfig.manual.timezone" class="rect-input">
+                <a-option value="Asia/Shanghai">亚洲/上海</a-option>
+                <a-option value="UTC">UTC</a-option>
+              </a-select>
             </a-form-item>
           </a-col>
         </a-row>

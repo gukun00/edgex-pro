@@ -177,30 +177,30 @@
           <a-row :gutter="16">
             <a-col :span="8">
               <a-form-item field="security_policy" label="安全策略">
-                <a-select v-model="form.config.security_policy" :options="[
-                  { label: 'None', value: 'None' },
-                  { label: 'Basic128Rsa15', value: 'Basic128Rsa15' },
-                  { label: 'Basic256', value: 'Basic256' },
-                  { label: 'Basic256Sha256', value: 'Basic256Sha256' }
-                ]" />
+                <a-select v-model="form.config.security_policy">
+                  <a-option value="None">None</a-option>
+                  <a-option value="Basic128Rsa15">Basic128Rsa15</a-option>
+                  <a-option value="Basic256">Basic256</a-option>
+                  <a-option value="Basic256Sha256">Basic256Sha256</a-option>
+                </a-select>
               </a-form-item>
             </a-col>
             <a-col :span="8">
               <a-form-item field="security_mode" label="安全模式">
-                <a-select v-model="form.config.security_mode" :options="[
-                  { label: 'None', value: 'None' },
-                  { label: 'Sign', value: 'Sign' },
-                  { label: 'SignAndEncrypt', value: 'SignAndEncrypt' }
-                ]" />
+                <a-select v-model="form.config.security_mode">
+                  <a-option value="None">None</a-option>
+                  <a-option value="Sign">Sign</a-option>
+                  <a-option value="SignAndEncrypt">SignAndEncrypt</a-option>
+                </a-select>
               </a-form-item>
             </a-col>
             <a-col :span="8">
               <a-form-item field="auth_method" label="认证方式">
-                <a-select v-model="form.config.auth_method" :options="[
-                  { label: 'Anonymous', value: 'Anonymous' },
-                  { label: 'UserName', value: 'UserName' },
-                  { label: 'Certificate', value: 'Certificate' }
-                ]" />
+                <a-select v-model="form.config.auth_method">
+                  <a-option value="Anonymous">Anonymous</a-option>
+                  <a-option value="UserName">UserName</a-option>
+                  <a-option value="Certificate">Certificate</a-option>
+                </a-select>
               </a-form-item>
             </a-col>
           </a-row>
@@ -240,10 +240,10 @@
           <a-row :gutter="16">
             <a-col :span="8">
               <a-form-item field="storageStrategy" label="存储策略">
-                <a-select v-model="form.storageStrategy" :options="[
-                  { label: '实时 (每条)', value: 'realtime' },
-                  { label: '定时间隔', value: 'interval' }
-                ]" />
+                <a-select v-model="form.storageStrategy">
+                  <a-option value="realtime">实时 (每条)</a-option>
+                  <a-option value="interval">定时间隔</a-option>
+                </a-select>
               </a-form-item>
             </a-col>
             <a-col :span="8" v-if="form.storageStrategy === 'interval'">
@@ -279,10 +279,10 @@
       <a-space direction="vertical" :size="16" fill>
         <a-row :gutter="16">
           <a-col :span="6">
-            <a-select v-model="historyMode" :options="[
-              { label: '最近记录', value: 'limit' },
-              { label: '时间范围', value: 'range' }
-            ]" placeholder="查询模式" />
+            <a-select v-model="historyMode" placeholder="查询模式">
+              <a-option value="limit">最近记录</a-option>
+              <a-option value="range">时间范围</a-option>
+            </a-select>
           </a-col>
           <a-col :span="6" v-if="historyMode === 'limit'">
             <a-input-number v-model="historyLimit" :min="1" placeholder="记录数量" />
