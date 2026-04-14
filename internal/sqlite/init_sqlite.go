@@ -207,6 +207,7 @@ func CreateSQLiteDB() {
 		`CREATE INDEX IF NOT EXISTS idx_devices_channel_id ON devices(channel_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_points_device_id ON points(device_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_points_channel_id ON points(channel_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_points_channel_device ON points(channel_id, device_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_data_history_device_id ON data_history(device_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_data_history_point_id ON data_history(point_id, device_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_data_history_timestamp ON data_history(timestamp)`,

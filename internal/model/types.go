@@ -8,15 +8,44 @@ import (
 
 type Duration time.Duration
 
-// RegisterType 定义寄存器类型
+// RegisterType 定义Modbus寄存器类型
+// Modbus协议定义了四种基本数据类型，每种类型对应不同的功能码和地址范围：
 type RegisterType int
 
 const (
-	RegHolding       RegisterType = iota // 0: 默认Holding寄存器 (03)
-	RegCoil                              // 1: Coil (01)
-	RegDiscreteInput                     // 2: Discrete Input (02)
-	RegInput                             // 3: Input Register (04)
-	RegCustom                            // 4: 非标准
+	// RegHolding RegHolding: 保持寄存器 (Holding Registers)
+	// - 功能码: 03 (读), 06 (写单个), 16 (写多个)
+	// - 地址范围: 40001-49999 (人类可读格式) / 0-9998 (协议地址)
+	// - 特点: 可读可写，断电后数据保持（取决于设备实现）
+	// - 用途: 最常用的寄存器类型，用于存储配置参数、设定值等
+	RegHolding RegisterType = iota // 0: 默认Holding寄存器 (03)
+
+	// RegCoil RegCoil: 线圈 (Coils)
+	// - 功能码: 01 (读), 05 (写单个), 15 (写多个)
+	// - 地址范围: 00001-09999 (人类可读格式) / 0-9998 (协议地址)
+	// - 特点: 布尔类型 (ON/OFF)，可读可写
+	// - 用途: 控制继电器输出、开关状态等二进制信号
+	RegCoil // 1: Coil (01)
+
+	// RegDiscreteInput RegDiscreteInput: 离散输入 (Discrete Inputs)
+	// - 功能码: 02 (只读)
+	// - 地址范围: 10001-19999 (人类可读格式) / 0-9998 (协议地址)
+	// - 特点: 布尔类型 (ON/OFF)，只读
+	// - 用途: 读取外部开关状态、传感器数字信号等输入信号
+	RegDiscreteInput // 2: Discrete Input (02)
+
+	// RegInput RegInput: 输入寄存器 (Input Registers)
+	// - 功能码: 04 (只读)
+	// - 地址范围: 30001-39999 (人类可读格式) / 0-9998 (协议地址)
+	// - 特点: 16位整数，只读
+	// - 用途: 读取传感器测量值、模拟量输入等只读数据
+	RegInput // 3: Input Register (04)
+
+	// RegCustom RegCustom: 自定义/非标准寄存器类型
+	// - 功能码: 由用户指定（当前版本暂未完全支持）
+	// - 用途: 用于特殊设备或非标准Modbus变种
+	// - 注意: 当前版本会自动回退到Holding寄存器处理
+	RegCustom // 4: 非标准
 )
 
 func (r RegisterType) FunctionCode() byte {
@@ -176,24 +205,29 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 
 // Point represents a data point configuration (Tag/Variable)
 type Point struct {
-	ID           string           `json:"id" yaml:"id"`
-	Name         string           `json:"name" yaml:"name"`
-	RegisterType RegisterType     `json:"register_type" yaml:"register_type"`
-	FunctionCode byte             `json:"function_code" yaml:"function_code"` // 允许非标准功能码 (当前会将配置初始化值设置为0)
-	Address      string           `json:"address" yaml:"address"`             // 地址字符串，支持不同协议格式
-	DataType     string           `json:"datatype" yaml:"datatype"`           // int16, float32, bool, bit.0
-	Scale        float64          `json:"scale" yaml:"scale"`
-	Offset       float64          `json:"offset" yaml:"offset"`
-	Format       string           `json:"format,omitempty" yaml:"format,omitempty"`
-	WordOrder    string           `json:"word_order,omitempty" yaml:"word_order,omitempty"`
-	ReadFormula  string           `json:"read_formula,omitempty" yaml:"read_formula,omitempty"`
-	WriteFormula string           `json:"write_formula,omitempty" yaml:"write_formula,omitempty"`
-	Unit         string           `json:"unit" yaml:"unit"`
-	ReadWrite    string           `json:"readwrite" yaml:"readwrite"` // R / RW
-	Group        string           `json:"group" yaml:"group"`
-	ReportMode   string           `json:"report_mode" yaml:"report_mode"` // cycle / cov / event
-	Threshold    *ThresholdConfig `json:"threshold" yaml:"threshold"`
-	DeviceID     string           `json:"-" yaml:"-"` // Runtime field, not persisted
+	ID           string       `json:"id" yaml:"id"`
+	Name         string       `json:"name" yaml:"name"`
+	RegisterType RegisterType `json:"register_type" yaml:"register_type"`
+	// 注意：FunctionCode 字段目前仅用于存储和显示，不参与实际的 Modbus 通信
+	// 系统通过 RegisterType 自动推导标准功能码（Coil=0x01, DiscreteInput=0x02, Holding=0x03, Input=0x04）
+	// 自定义功能码（RegCustom）暂未实现，如需使用非标功能码请使用标准寄存器类型
+	FunctionCode byte    `json:"function_code" yaml:"function_code"` // 允许非标准功能码 (当前会将配置初始化值设置为0)
+	Address      string  `json:"address" yaml:"address"`             // 地址字符串，支持不同协议格式
+	DataType     string  `json:"datatype" yaml:"datatype"`           // int16, float32, bool, bit.0 - 用于后端解析类型推导
+	Scale        float64 `json:"scale" yaml:"scale"`
+	Offset       float64 `json:"offset" yaml:"offset"`
+	Format       string  `json:"format,omitempty" yaml:"format,omitempty"`               // 可选：hex/binary，为空时根据 DataType 自动推导
+	WordOrder    string  `json:"word_order,omitempty" yaml:"word_order,omitempty"`       // 字节序：ABCD/CDAB/BADC/DCBA，影响多字节数据解析
+	ReadFormula  string  `json:"read_formula,omitempty" yaml:"read_formula,omitempty"`   // 读公式表达式，如 "v*10+5"
+	WriteFormula string  `json:"write_formula,omitempty" yaml:"write_formula,omitempty"` // 写公式表达式
+	// 注意：前端有 parseType 字段（如 INT16/FLOAT32ABCD），但不会发送到后端
+	// 后端通过 dataformat.ResolvePointFormat() 根据 DataType + WordOrder + Format + ReadFormula 自动推导解析类型
+	Unit       string           `json:"unit" yaml:"unit"`
+	ReadWrite  string           `json:"readwrite" yaml:"readwrite"` // R / RW
+	Group      string           `json:"group" yaml:"group"`
+	ReportMode string           `json:"report_mode" yaml:"report_mode"` // cycle / cov / event
+	Threshold  *ThresholdConfig `json:"threshold" yaml:"threshold"`
+	DeviceID   string           `json:"-" yaml:"-"` // Runtime field, not persisted
 }
 
 // ThresholdConfig defines alarm thresholds for a point

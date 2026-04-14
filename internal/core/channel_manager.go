@@ -786,82 +786,82 @@ func (cm *ChannelManager) GetDevice(channelID, deviceID string) *model.Device {
 //  8. 返回点位数据列表（即使部分点位读取失败也返回数据，质量标记为 Bad）
 func (cm *ChannelManager) GetDevicePoints(channelID, deviceID string) ([]model.PointData, error) {
 	var d drv.Driver
-	var mu *sync.Mutex
+	//var mu *sync.Mutex
 	var foundDev *model.Device
 	var slaveID uint8
 	var node *DeviceNodeTemplate
 	var points []model.Point
 
-	// 第一阶段：从内存缓存中查找通道、驱动和设备信息
-	cm.mu.RLock()
-	defer cm.mu.RUnlock()
+	// 第一阶段：从内存缓存中查找通道、驱动和设备信息（废弃）
+	//cm.mu.RLock()
+	//defer cm.mu.RUnlock()
+	//
+	//ch, ok := cm.channels[channelID]
+	//d, okDrv := cm.drivers[channelID]
+	//mu, okMu := cm.driverMus[channelID]
+	//
+	//if ok && okDrv {
+	//	for i := range ch.Devices {
+	//		if ch.Devices[i].ID == deviceID {
+	//			foundDev = &ch.Devices[i]
+	//			break
+	//		}
+	//	}
+	//
+	//	if foundDev != nil {
+	//		slaveIDVal := foundDev.Config["slave_id"]
+	//		if slaveIDVal != nil {
+	//			switch val := slaveIDVal.(type) {
+	//			case float64:
+	//				slaveID = uint8(val)
+	//			case int:
+	//				slaveID = uint8(val)
+	//			case int64:
+	//				slaveID = uint8(val)
+	//			case uint8:
+	//				slaveID = val
+	//			case string:
+	//				if i, err := strconv.Atoi(val); err == nil {
+	//					slaveID = uint8(i)
+	//				}
+	//			}
+	//		}
+	//		node = cm.stateManager.GetNode(deviceID)
+	//	}
+	//}
 
-	ch, ok := cm.channels[channelID]
-	d, okDrv := cm.drivers[channelID]
-	mu, okMu := cm.driverMus[channelID]
+	//如果缓存未命中或设备无点位配置，从数据库加载并初始化驱动
+	//if !ok || !okDrv {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 
-	if ok && okDrv {
-		for i := range ch.Devices {
-			if ch.Devices[i].ID == deviceID {
-				foundDev = &ch.Devices[i]
-				break
-			}
-		}
+	var err error
+	var channel *model.Channel
 
-		if foundDev != nil {
-			slaveIDVal := foundDev.Config["slave_id"]
-			if slaveIDVal != nil {
-				switch val := slaveIDVal.(type) {
-				case float64:
-					slaveID = uint8(val)
-				case int:
-					slaveID = uint8(val)
-				case int64:
-					slaveID = uint8(val)
-				case uint8:
-					slaveID = val
-				case string:
-					if i, err := strconv.Atoi(val); err == nil {
-						slaveID = uint8(i)
-					}
-				}
-			}
-			node = cm.stateManager.GetNode(deviceID)
-		}
+	// 从数据库加载通道、设备信息和点位信息
+	channel, foundDev, points, err = cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get device and points from database: %w", err)
 	}
 
-	// 第二阶段：如果缓存未命中或设备无点位配置，从数据库加载并初始化驱动
-	if !ok || !okDrv {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-
-		var err error
-		var channel *model.Channel
-
-		// 从数据库加载通道、设备信息和点位信息
-		channel, foundDev, points, err = cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get device and points from database: %w", err)
-		}
-
-		driverInstance, driverExists := drv.GetDriver(channel.Protocol)
-		if !driverExists {
-			return nil, fmt.Errorf("driver for protocol %s not found", channel.Protocol)
-		}
-
-		err = driverInstance.Init(model.DriverConfig{
-			ChannelID: channel.ID,
-			Protocol:  channel.Protocol,
-			Config:    channel.Config,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("failed to init driver: %w", err)
-		}
-
-		d = driverInstance
-		mu = &sync.Mutex{}
-		okMu = false
+	driverInstance, driverExists := drv.GetDriver(channel.Protocol)
+	if !driverExists {
+		return nil, fmt.Errorf("driver for protocol %s not found", channel.Protocol)
 	}
+
+	err = driverInstance.Init(model.DriverConfig{
+		ChannelID: channel.ID,
+		Protocol:  channel.Protocol,
+		Config:    channel.Config,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to init driver: %w", err)
+	}
+
+	d = driverInstance
+	//mu = &sync.Mutex{}
+	//okMu = false
+	//}
 	// 从设备配置中获取从机ID
 	if slaveIDVal, exists := foundDev.Config["slave_id"]; exists {
 		switch val := slaveIDVal.(type) {
@@ -892,14 +892,14 @@ func (cm *ChannelManager) GetDevicePoints(channelID, deviceID string) ([]model.P
 		return []model.PointData{}, nil
 	}
 
-	// 第三阶段：加锁保护驱动访问，设置设备配置和从机ID
-	if okMu {
-		mu.Lock()
-		defer mu.Unlock()
-	} else {
-		mu.Lock()
-		defer mu.Unlock()
-	}
+	//// 第三阶段：加锁保护驱动访问，设置设备配置和从机ID
+	//if okMu {
+	//	mu.Lock()
+	//	defer mu.Unlock()
+	//} else {
+	//	mu.Lock()
+	//	defer mu.Unlock()
+	//}
 
 	if slaveID > 0 {
 		d.SetSlaveID(slaveID)

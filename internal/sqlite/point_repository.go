@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"edge-gateway/internal/model"
 	"fmt"
+	"log"
 	"strings"
+	"time"
 )
 
 type PointRepository interface {
@@ -215,12 +217,18 @@ func (r *pointRepository) GetByDeviceID(ctx context.Context, deviceID string) ([
 
 func (r *pointRepository) GetByChannelAndDevice(ctx context.Context, channelID, deviceID string) ([]model.Point, error) {
 	query := `SELECT id, device_id, channel_id, name, register_type, function_code, address, data_type, scale, offset, format, word_order, read_formula, write_formula, unit, readwrite, group_name, report_mode,threshold_high, threshold_low FROM points WHERE channel_id=? AND device_id=? ORDER BY id`
-
+	ctx, cancel := context.WithTimeout(ctx, 2000*time.Millisecond)
+	defer cancel() // 确保函数退出时释放资源
 	rows, err := r.db.QueryContext(ctx, query, channelID, deviceID)
 	if err != nil {
 		return nil, fmt.Errorf("查询点位列表失败: %w", err)
 	}
-	defer rows.Close()
+	defer func(rows *sql.Rows) {
+		err := rows.Close()
+		if err != nil {
+			log.Printf("关闭行失败: %v", err)
+		}
+	}(rows)
 
 	var points []model.Point
 	for rows.Next() {
@@ -278,6 +286,8 @@ func (r *pointRepository) Update(ctx context.Context, point model.Point, deviceI
 	)
 
 	if err != nil {
+		// 打印error信息
+		log.Println("error:", err)
 		return fmt.Errorf("更新点位失败: %w", err)
 	}
 

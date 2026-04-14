@@ -193,6 +193,9 @@ func (r *channelRepository) GetByID(ctx context.Context, id string) (*model.Chan
 	query := `SELECT id, name, protocol, enable, config, fail_count, success_count, last_fail_time, next_retry_time, state, create_time, update_time FROM channels WHERE id=?`
 
 	var row channelRow
+	// 增加超时上下文，设置合理时长（如500ms-1s），避免无限等待
+	ctx, cancel := context.WithTimeout(ctx, 1000*time.Millisecond)
+	defer cancel() // 确保函数退出时释放资源
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&row.ID, &row.Name, &row.Protocol, &row.Enable, &row.Config,
 		&row.FailCount, &row.SuccessCount, &row.LastFailTime, &row.NextRetryTime,

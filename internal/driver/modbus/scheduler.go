@@ -34,6 +34,8 @@ type PointGroup struct {
 	StartOffset    uint16             // 起始地址
 	Count          uint16             // 数量
 	Points         []model.Point      // 该组中的所有点位
+	// 注意：CustomFuncCode 字段定义了但未实现，当前版本不支持自定义功能码
+	// 系统通过 RegType 自动确定标准功能码，此字段暂不参与实际通信
 	CustomFuncCode byte               // 自定义功能码（当RegType为RegCustom时使用）
 }
 
@@ -637,14 +639,7 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 	}
 
 	// 处理自定义功能码 - 当前版本暂不支持
-	// 如需使用非标功能码，请使用标准的Holding/Input寄存器类型
-	if group.RegType == model.RegCustom && group.CustomFuncCode > 0 {
-		log.Printf("Warning: Custom function code not fully supported yet, using Holding Register")
-		// 回退到标准Holding寄存器读取
-		group.RegType = model.RegHolding
-	}
-
-	// 处理自定义功能码 - 当前版本暂不支持
+	// 注意：point.FunctionCode 字段不参与实际通信，系统通过 RegisterType 自动推导功能码
 	// 如需使用非标功能码，请使用标准的Holding/Input寄存器类型
 	if group.RegType == model.RegCustom && group.CustomFuncCode > 0 {
 		log.Printf("Warning: Custom function code not fully supported yet, using Holding Register")

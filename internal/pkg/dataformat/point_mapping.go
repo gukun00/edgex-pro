@@ -13,6 +13,10 @@ type PointFormatConfig struct {
 	ReadExpr string
 }
 
+// ResolvePointFormat 根据点位配置推导数据格式
+// 注意：前端有 parseType 字段（如 INT16/FLOAT32ABCD），但该字段不会发送到后端
+// 后端通过此函数根据 DataType + WordOrder + Format + ReadFormula 自动推导解析类型
+// 这样可以减少前后端耦合，后端可以灵活调整解析逻辑
 func ResolvePointFormat(p model.Point, defaultWordOrder string) PointFormatConfig {
 	dt := strings.ToLower(p.DataType)
 	format := strings.ToLower(p.Format)

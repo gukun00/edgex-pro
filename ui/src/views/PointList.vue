@@ -259,7 +259,7 @@
             <a-col :span="12">
               <a-form-item field="registerType" label="寄存器类型">
                 <a-select v-model="pointDialog.registerType" :options="registerTypes"
-                  @change="updateAddress"></a-select>
+                  @change="(value) => { pointDialog.form.register_type = value; updateAddress(); }"></a-select>
               </a-form-item>
             </a-col>
             <a-col :span="12">
@@ -271,7 +271,7 @@
                   " />
               </a-form-item>
             </a-col>
-            <a-col :span="12">
+            <!-- <a-col :span="12">
               <a-form-item field="registerOffset" label="起始偏移量">
                 <a-input-number v-model="pointDialog.registerOffset" :min="0" :max="9999"
                   :error-message="registerOffsetError" :tooltip="{ title: '数据读取起始偏移量 (默认: 0)', placement: 'top' }" @change="
@@ -279,18 +279,18 @@
                   updateAddress;
                   " />
               </a-form-item>
-            </a-col>
+            </a-col> -->
             <a-col :span="12">
               <a-form-item field="address" label="Modbus 地址">
                 <a-input v-model="pointDialog.form.address" :tooltip="'自动生成 (例如: 40001)'"></a-input>
               </a-form-item>
             </a-col>
-            <a-col :span="12">
+            <!-- <a-col :span="12">
               <a-form-item field="functionCode" label="功能码">
-                <a-input-number v-model="pointDialog.functionCode" :min="1" :max="255"
+                <a-input-number v-model="pointDialog.functionCode" :min="1" :max="255" disabled
                   :tooltip="{ title: '默认: 根据寄存器类型自动确定', placement: 'top' }" />
               </a-form-item>
-            </a-col>
+            </a-col> -->
           </template>
 
           <!-- BACnet Specific -->
@@ -409,11 +409,6 @@
                           </a-select>
                         </a-form-item>
                       </a-col>
-                      <a-col :span="8">
-                        <a-form-item field="parseType" label="解析类型">
-                          <a-select v-model="pointDialog.parseType" :options="filteredParseTypes"></a-select>
-                        </a-form-item>
-                      </a-col>
                       <a-col :span="12">
                         <a-form-item field="datatype" label="数据类型(存储)">
                           <a-select v-model="pointDialog.form.datatype" :options="datatypeOptions"></a-select>
@@ -522,11 +517,6 @@
                   :disabled="pointDialog.byteLength === 1"></a-select>
               </a-form-item>
             </a-col>
-            <a-col :span="8">
-              <a-form-item field="parseType" label="解析类型">
-                <a-select v-model="pointDialog.parseType" :options="parseTypesForBytes"></a-select>
-              </a-form-item>
-            </a-col>
             <a-col :span="12">
               <a-form-item field="datatype" label="数据类型(存储)">
                 <a-select v-model="pointDialog.form.datatype" :options="datatypeOptions"></a-select>
@@ -624,7 +614,7 @@
 
     <a-modal v-model="quickValidate.visible" max-width="640">
       <a-card>
-        <a-card-title class="d-flex align-center">
+        <div class="d-flex align-center pa-4">
           <span class="text-h6">快速验证当前解析配置</span>
           <div style="flex: 1"></div>
           <a-tag v-if="quickValidate.status" :color="quickValidate.status === 'pass' ? 'success' : 'error'" size="small"
@@ -636,8 +626,8 @@
               <IconClose />
             </template>
           </a-button>
-        </a-card-title>
-        <a-card-text>
+        </div>
+        <div class="pa-4">
           <a-row :gutter="16" class="dense">
             <a-col :span="24">
               <a-input v-model="quickValidate.rawHex" placeholder="原始十六进制报文 (例如: 01 0A FF 00)" size="small" />
@@ -661,7 +651,7 @@
               </div>
             </a-col>
           </a-row>
-        </a-card-text>
+        </div>
         <div class="pa-4 pt-0" style="
             display: flex;
             justify-content: flex-end;
@@ -682,7 +672,7 @@
 
     <a-modal v-model="templateDialog.visible" max-width="900">
       <a-card>
-        <a-card-title class="d-flex align-center">
+        <div class="d-flex align-center pa-4">
           <span class="text-h6">协议模板示例</span>
           <div style="flex: 1"></div>
           <a-input v-model="templateDialog.search" prepend-inner-icon="mdi-magnify" label="搜索模板(名称/描述)"
@@ -692,8 +682,8 @@
               <IconClose />
             </template>
           </a-button>
-        </a-card-title>
-        <a-card-text>
+        </div>
+        <div class="pa-4">
           <a-row :gutter="16" class="dense">
             <a-col v-for="tpl in filteredPointTemplates" :key="tpl.id" cols="12" md="6">
               <a-card variant="outlined" class="pa-3">
@@ -708,7 +698,7 @@
                   {{ tpl.description }}
                 </div>
                 <div class="text-caption mb-1">
-                  类型: {{ tpl.parseType }} / {{ tpl.datatype }}, 字节数:
+                  类型: {{ tpl.datatype }}, 字节数:
                   {{ tpl.byteLength || "N/A" }}, 字序:
                   {{ tpl.wordOrder || "N/A" }}, 单位: {{ tpl.unit || "-" }},
                   默认值:
@@ -728,7 +718,7 @@
               </a-card>
             </a-col>
           </a-row>
-        </a-card-text>
+        </div>
         <div class="pa-4 pt-0" style="
             display: flex;
             justify-content: flex-end;
@@ -742,7 +732,7 @@
 
     <a-modal v-model="helpDialog.visible" max-width="900">
       <a-card>
-        <a-card-title class="d-flex align-center">
+        <div class="d-flex align-center pa-4">
           <span class="text-h6">点位解码与公式使用帮助</span>
           <div style="flex: 1"></div>
           <a-button type="text" size="small" @click="helpDialog.visible = false">
@@ -750,8 +740,8 @@
               <IconClose />
             </template>
           </a-button>
-        </a-card-title>
-        <a-card-text class="pt-2">
+        </div>
+        <div class="pa-4 pt-2">
           <a-input v-model="helpDialog.search" prepend-inner-icon="mdi-magnify" label="搜索关键字 (协议 / 函数 / 示例)"
             variant="outlined" density="compact" class="mb-4" clearable></a-input>
           <a-collapse multiple>
@@ -773,7 +763,7 @@
               </div>
             </a-collapse-item>
           </a-collapse>
-        </a-card-text>
+        </div>
         <div class="pa-4" style="
             display: flex;
             justify-content: flex-end;
@@ -793,11 +783,11 @@
     <!-- Delete Confirmation Dialog -->
     <a-modal v-model="deleteDialog.visible" max-width="400">
       <a-card class="rounded-xl">
-        <a-card-title class="text-h5 bg-error text-white pa-4">
+        <div class="text-h5 bg-error text-white pa-4">
           <IconCloseCircle class="mr-2" />
           确认删除
-        </a-card-title>
-        <a-card-text class="pa-6 text-center">
+        </div>
+        <div class="pa-6 text-center">
           <template v-if="deleteDialog.isBatch">
             确定要批量删除选中的
             <span class="text-error font-weight-bold">{{
@@ -813,7 +803,7 @@
             吗？
           </template>
           <div class="mt-2 text-grey text-caption">此操作不可撤销。</div>
-        </a-card-text>
+        </div>
         <div class="pa-4 pt-0" style="
             display: flex;
             justify-content: flex-end;
@@ -1008,6 +998,7 @@ import {
   IconFolder,
   IconSend,
   IconQuestionCircle,
+  IconSave,
 } from "@arco-design/web-vue/es/icon";
 import { Message } from "@arco-design/web-vue";
 import HelpDrawer from "../components/HelpDrawer.vue";
@@ -1016,12 +1007,9 @@ import BACnetScanner from "../components/BACnetScanner.vue";
 
 import {
   baseWordOrderOptions,
-  baseParseTypeOptions,
   getWordOrderOptionsForBytes,
-  filterParseTypesByBytes,
   wordOrderToBackend,
   reorderBytes,
-  parseByType,
   applyFormula,
   registersToBytes,
 } from "@/utils/pointDecodeHelper";
@@ -1157,6 +1145,40 @@ const tableColumns = [
   },
 ];
 
+// Clone dialog table columns
+const cloneTableColumns = [
+  {
+    title: "选择",
+    slotName: "checkbox",
+    width: 60,
+  },
+  {
+    title: "点位ID",
+    dataIndex: "id",
+    width: 120,
+    ellipsis: true,
+    tooltip: true,
+  },
+  {
+    title: "点位名称",
+    dataIndex: "name",
+    width: 150,
+    ellipsis: true,
+    tooltip: true,
+  },
+  {
+    title: "地址",
+    dataIndex: "address",
+    width: 120,
+    ellipsis: true,
+  },
+  {
+    title: "数据类型",
+    dataIndex: "datatype",
+    width: 100,
+  },
+];
+
 const filteredPoints = computed(() => {
   let result = points.value || [];
 
@@ -1268,6 +1290,8 @@ const pointDialog = reactive({
   loading: false,
   registerType: "holding",
   registerIndex: 1,
+  // 注意：functionCode 字段仅用于显示，不参与实际的 Modbus 通信
+  // 后端通过 registerType 自动推导标准功能码，此字段的值不会影响解析结果
   functionCode: 3,
   bacnetType: "AnalogInput",
   bacnetInstance: 1,
@@ -1275,7 +1299,6 @@ const pointDialog = reactive({
   dlt645DataID: "",
   byteLength: 4,
   wordOrderOption: "ABCD",
-  parseType: "FLOAT32",
   defaultValue: "",
   registerOffset: loadRegisterOffset(),
   form: {
@@ -1314,7 +1337,6 @@ const formatPresets = ref([
     id: "Signed",
     label: "Signed (2 字节 / 1 寄存器)",
     bytes: 2,
-    parseType: "INT16",
     wordOrder: "AB",
     datatype: "int16",
   },
@@ -1322,7 +1344,6 @@ const formatPresets = ref([
     id: "Unsigned",
     label: "Unsigned (2 字节 / 1 寄存器)",
     bytes: 2,
-    parseType: "UINT16",
     wordOrder: "AB",
     datatype: "uint16",
   },
@@ -1330,7 +1351,6 @@ const formatPresets = ref([
     id: "Hex",
     label: "Hex (2 字节 / 1 寄存器)",
     bytes: 2,
-    parseType: "UINT16",
     wordOrder: "AB",
     datatype: "uint16",
   },
@@ -1338,7 +1358,6 @@ const formatPresets = ref([
     id: "Binary",
     label: "Binary (2 字节 / 1 寄存器)",
     bytes: 2,
-    parseType: "UINT16",
     wordOrder: "AB",
     datatype: "uint16",
   },
@@ -1346,7 +1365,6 @@ const formatPresets = ref([
     id: "LongABCD",
     label: "LongABCD (4 字节 / 2 寄存器)",
     bytes: 4,
-    parseType: "INT32",
     wordOrder: "ABCD",
     datatype: "int32",
   },
@@ -1354,7 +1372,6 @@ const formatPresets = ref([
     id: "LongCDAB",
     label: "LongCDAB (4 字节 / 2 寄存器)",
     bytes: 4,
-    parseType: "INT32",
     wordOrder: "CDAB",
     datatype: "int32",
   },
@@ -1362,7 +1379,6 @@ const formatPresets = ref([
     id: "LongBADC",
     label: "LongBADC (4 字节 / 2 寄存器)",
     bytes: 4,
-    parseType: "INT32",
     wordOrder: "BADC",
     datatype: "int32",
   },
@@ -1370,7 +1386,6 @@ const formatPresets = ref([
     id: "LongDCBA",
     label: "LongDCBA (4 字节 / 2 寄存器)",
     bytes: 4,
-    parseType: "INT32",
     wordOrder: "DCBA",
     datatype: "int32",
   },
@@ -1378,7 +1393,6 @@ const formatPresets = ref([
     id: "FloatABCD",
     label: "FloatABCD (4 字节 / 2 寄存器)",
     bytes: 4,
-    parseType: "FLOAT32",
     wordOrder: "ABCD",
     datatype: "float32",
   },
@@ -1386,7 +1400,6 @@ const formatPresets = ref([
     id: "FloatCDAB",
     label: "FloatCDAB (4 字节 / 2 寄存器)",
     bytes: 4,
-    parseType: "FLOAT32",
     wordOrder: "CDAB",
     datatype: "float32",
   },
@@ -1394,7 +1407,6 @@ const formatPresets = ref([
     id: "FloatBADC",
     label: "FloatBADC (4 字节 / 2 寄存器)",
     bytes: 4,
-    parseType: "FLOAT32",
     wordOrder: "BADC",
     datatype: "float32",
   },
@@ -1402,7 +1414,6 @@ const formatPresets = ref([
     id: "FloatDCBA",
     label: "FloatDCBA (4 字节 / 2 寄存器)",
     bytes: 4,
-    parseType: "FLOAT32",
     wordOrder: "DCBA",
     datatype: "float32",
   },
@@ -1410,7 +1421,6 @@ const formatPresets = ref([
     id: "DoubleABCDEFGH",
     label: "DoubleABCDEFGH (8 字节 / 4 寄存器)",
     bytes: 8,
-    parseType: "FLOAT64",
     wordOrder: "ABCD",
     datatype: "float64",
   },
@@ -1418,7 +1428,6 @@ const formatPresets = ref([
     id: "DoubleGHEFCDAB",
     label: "DoubleGHEFCDAB (8 字节 / 4 寄存器)",
     bytes: 8,
-    parseType: "FLOAT64",
     wordOrder: "CDAB",
     datatype: "float64",
   },
@@ -1426,7 +1435,6 @@ const formatPresets = ref([
     id: "DoubleBADCFEHG",
     label: "DoubleBADCFEHG (8 字节 / 4 寄存器)",
     bytes: 8,
-    parseType: "FLOAT64",
     wordOrder: "BADC",
     datatype: "float64",
   },
@@ -1434,7 +1442,6 @@ const formatPresets = ref([
     id: "DoubleHGFEDCBA",
     label: "DoubleHGFEDCBA (8 字节 / 4 寄存器)",
     bytes: 8,
-    parseType: "FLOAT64",
     wordOrder: "DCBA",
     datatype: "float64",
   },
@@ -1444,14 +1451,9 @@ const formatPresetSelected = ref("");
 const recentFormatIds = ref([]);
 
 const wordOrderOptions = baseWordOrderOptions;
-const parseTypeOptions = baseParseTypeOptions;
 
 const wordOrderOptionsForBytes = computed(() =>
   getWordOrderOptionsForBytes(pointDialog.byteLength),
-);
-
-const filteredParseTypes = computed(() =>
-  filterParseTypesByBytes(pointDialog.byteLength),
 );
 
 
@@ -1513,6 +1515,32 @@ const helpDialog = reactive({
 });
 
 const helpSections = [
+  {
+    id: "modbus-types",
+    title: "Modbus 寄存器类型说明",
+    items: [
+      {
+        title: "保持寄存器 (Holding Registers)",
+        desc: "功能码03/06/16，地址范围40001-49999。可读可写，用于存储配置参数、设定值等。是最常用的寄存器类型。",
+        snippet: "示例: 温度设定值、PID参数",
+      },
+      {
+        title: "线圈 (Coils)",
+        desc: "功能码01/05/15，地址范围00001-09999。布尔类型(ON/OFF)，可读可写，用于控制继电器输出、开关状态等。",
+        snippet: "示例: 启停控制、报警复位",
+      },
+      {
+        title: "离散输入 (Discrete Inputs)",
+        desc: "功能码02(只读)，地址范围10001-19999。布尔类型(ON/OFF)，只读，用于读取外部开关状态、传感器数字信号等。",
+        snippet: "示例: 限位开关、急停按钮",
+      },
+      {
+        title: "输入寄存器 (Input Registers)",
+        desc: "功能码04(只读)，地址范围30001-39999。16位整数，只读，用于读取传感器测量值、模拟量输入等。",
+        snippet: "示例: 温度测量、压力读数",
+      },
+    ],
+  },
   {
     id: "protocol",
     title: "协议解码示例",
@@ -1657,37 +1685,10 @@ const runQuickValidate = () => {
     pointDialog.byteLength,
     pointDialog.wordOrderOption,
   );
-  const rawValue = parseByType(reordered, pointDialog.parseType);
-  const engineValue = applyFormula(
-    rawValue,
-    pointDialog.form.read_formula,
-    pointDialog.form.scale,
-    pointDialog.form.offset,
-  );
-  const valueStr = engineValue === undefined ? "解析失败" : String(engineValue);
-  const expectedInput = (quickValidate.expected || "").trim();
-  let expected = expectedInput;
-  if (expectedInput) {
-    const parts = expectedInput.split(/\s+/);
-    expected = parts[parts.length - 1];
-  }
-  if (expected) {
-    const actualNum = Number(engineValue);
-    const expectedNum = Number(expected);
-    let pass = false;
-    if (Number.isFinite(actualNum) && Number.isFinite(expectedNum)) {
-      pass = Math.abs(actualNum - expectedNum) < 1e-6;
-    } else {
-      pass = String(engineValue) === expected;
-    }
-    quickValidate.status = pass ? "pass" : "fail";
-    const diffHtml = highlightDiff(valueStr, expected);
-    const html = `实际: ${valueStr}<br/>期望: ${expected}<br/>差异: ${diffHtml}`;
-    quickValidate.previewHtml = sanitizeHtml(html);
-  } else {
-    quickValidate.status = "";
-    quickValidate.previewHtml = sanitizeHtml(valueStr);
-  }
+  // 注意：快速验证功能已简化，不再使用 parseType
+  // 后端会根据 datatype + word_order + format 自动推导解析类型
+  quickValidate.previewHtml = sanitizeHtml("快速验证功能已简化，请直接保存后测试");
+  quickValidate.status = "";
 };
 
 const highlightDiff = (actual, expected) => {
@@ -1769,7 +1770,6 @@ const onSelectFormatPreset = (value) => {
   }
   pointDialog.byteLength = preset.bytes;
   pointDialog.wordOrderOption = preset.wordOrder;
-  pointDialog.parseType = preset.parseType;
   pointDialog.form.datatype = preset.datatype;
   pointDialog.form.format = presetIdToFormat(value);
   updateRecentFormats(value);
@@ -1805,7 +1805,6 @@ const applyTemplate = (tpl) => {
   pointDialog.form.write_formula = tpl.writeFormula || "";
   pointDialog.byteLength = tpl.byteLength || pointDialog.byteLength;
   pointDialog.wordOrderOption = tpl.wordOrder || pointDialog.wordOrderOption;
-  pointDialog.parseType = tpl.parseType || pointDialog.parseType;
   pointDialog.defaultValue =
     tpl.defaultValue !== undefined ? String(tpl.defaultValue) : "";
   pointDialog.form.word_order = wordOrderToBackend(pointDialog.wordOrderOption);
@@ -1836,7 +1835,6 @@ const saveCurrentAsTemplate = () => {
     datatype: pointDialog.form.datatype,
     byteLength: pointDialog.byteLength,
     wordOrder: pointDialog.wordOrderOption,
-    parseType: pointDialog.parseType,
     unit: pointDialog.form.unit,
     readFormula: pointDialog.form.read_formula,
     writeFormula: pointDialog.form.write_formula,
@@ -2051,6 +2049,7 @@ const openAddDialog = () => {
 
   // Defaults
   pointDialog.registerType = "holding";
+  pointDialog.form.register_type = "holding";
   pointDialog.registerIndex = 1;
   pointDialog.functionCode = 3;
   pointDialog.bacnetType = "AnalogInput";
@@ -2059,7 +2058,6 @@ const openAddDialog = () => {
   pointDialog.dlt645DataID = "";
   pointDialog.byteLength = 4;
   pointDialog.wordOrderOption = "ABCD";
-  pointDialog.parseType = "FLOAT32";
   pointDialog.defaultValue = "";
 
   if (channelProtocol.value.startsWith("modbus")) {
@@ -2136,6 +2134,9 @@ const openEditDialog = (point) => {
   // 加载register_type和function_code
   if (pointDialog.form.register_type) {
     pointDialog.registerType = pointDialog.form.register_type;
+  } else {
+    // 如果后端没有返回 register_type，根据 address 推断或设置默认值
+    pointDialog.form.register_type = pointDialog.registerType;
   }
   if (pointDialog.form.function_code) {
     pointDialog.functionCode = pointDialog.form.function_code;
@@ -2225,7 +2226,7 @@ const executeDelete = async () => {
   try {
     if (deleteDialog.isBatch) {
       // Batch delete
-      await request.delete(
+      await request.deletePoints(
         `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
         { data: selection.selectedIds },
       );
@@ -2234,7 +2235,7 @@ const executeDelete = async () => {
     } else {
       // Single delete
       if (!deleteDialog.point) return;
-      await request.delete(
+      await request.deletePoint(
         `/api/channels/${channelId.value}/devices/${deviceId.value}/points/${deleteDialog.point.id}`,
       );
       showMessage("点位删除成功", "success");
@@ -2297,7 +2298,7 @@ const onCloneChannelChange = async (cid) => {
   cloneDialog.selectAll = false;
   try {
     if (!cid) return;
-    const devs = await request.get(`/api/channels/${cid}/devices`, {
+    const devs = await request.getDevices(`/api/channels/${cid}/devices`, {
       timeout: 10000,
       silent: true,
     });
@@ -2373,7 +2374,7 @@ const executeClone = async () => {
       write_formula: "",
     }));
 
-    await request.post(
+    await request.clonePointsToCurrentDevice(
       `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
       payload,
       { timeout: 10000, silent: true },
@@ -2399,7 +2400,7 @@ const fetchPoints = async () => {
     if (!deviceInfo.value) {
       try {
         console.log("Fetching device info...");
-        const dev = await request.get(
+        const dev = await request.getDevice(
           `/api/channels/${channelId.value}/devices/${deviceId.value}`,
         );
         if (dev) {
@@ -2474,77 +2475,108 @@ const fetchPoints = async () => {
       console.warn("Fetch realtime values failed", e);
     }
 
-    // 5) 后台拉取最新实时值（对于 OPC-UA 设备，增加超时时间）
-    // 成功则用返回结果覆盖；失败/超时忽略，等待 WebSocket 或下次刷新
-    console.log("Triggering background point fetch...");
-    const timeout = channelProtocol.value === "opc-ua" ? 10000 : 2500;
-    request
-      .get(
-        `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
-        { timeout: timeout, silent: true },
-      )
-      .then((pts) => {
-        if (Array.isArray(pts) && pts.length > 0) {
-          console.log(
-            "Background point fetch successful, updating points. Points:",
-            pts.length,
-          );
-          console.log("First point data:", pts[0]);
+    // 5) 启动后台定时刷新
+    startPointsRefresh();
+  } catch (error) {
+    console.error("fetchPoints error:", error);
+  } finally {
+    loading.value = false;
+  }
+};
+
+// 后台定时刷新点位数据
+let pointsRefreshTimer = null;
+
+const refreshPointsData = async () => {
+  //先清理timer
+  if (pointsRefreshTimer) {
+    clearTimeout(pointsRefreshTimer);
+    pointsRefreshTimer = null;
+  }
+  if (!channelId.value || !deviceId.value) return;
+  
+  console.log("Triggering background point fetch...");
+  const timeout = channelProtocol.value === "opc-ua" ? 10000 : 5000;
+  
+  try {
+    const pts = await request.get(
+      `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
+      { timeout: timeout, silent: true },
+    );
+    
+    if (Array.isArray(pts) && pts.length > 0) {
+      console.log(
+        "Background point fetch successful, updating points. Points:",
+        pts.length,
+      );
+      console.log("First point data:", pts[0]);
+      points.value = pts;
+    } else if (
+      Array.isArray(pts) &&
+      pts.length === 0 &&
+      points.value.length === 0
+    ) {
+      console.log("Background fetch returned empty points array");
+      if (channelProtocol.value === "opc-ua") {
+        showMessage("OPC-UA 设备未发现点位，请先扫描点位", "info");
+      }
+    }
+  } catch (err) {
+    console.warn(
+      "Background point fetch failed or timed out:",
+      err.message,
+    );
+    // 如果 deviceInfo 也没拿到点位，尝试一次不带超时的拉取作为兜底
+    if (points.value.length === 0) {
+      console.log(
+        "Fallback: Attempting full point fetch without short timeout...",
+      );
+      try {
+        const pts = await request.get(
+          `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
+        );
+        if (Array.isArray(pts)) {
           points.value = pts;
-        } else if (
-          Array.isArray(pts) &&
-          pts.length === 0 &&
-          points.value.length === 0
-        ) {
-          console.log("Background fetch returned empty points array");
-          if (channelProtocol.value === "opc-ua") {
+          if (pts.length === 0 && channelProtocol.value === "opc-ua") {
             showMessage("OPC-UA 设备未发现点位，请先扫描点位", "info");
           }
         }
-      })
-      .catch((err) => {
-        console.warn(
-          "Background point fetch failed or timed out:",
-          err.message,
+      } catch (fallbackErr) {
+        console.error(
+          "Fallback point fetch failed:",
+          fallbackErr.message,
         );
-        // 如果 deviceInfo 也没拿到点位，尝试一次不带超时的拉取作为兜底
-        if (points.value.length === 0) {
-          console.log(
-            "Fallback: Attempting full point fetch without short timeout...",
+        if (channelProtocol.value === "opc-ua") {
+          showMessage(
+            "获取 OPC-UA 点位失败，请检查设备连接和配置",
+            "error",
           );
-          request
-            .get(
-              `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
-            )
-            .then((pts) => {
-              if (Array.isArray(pts)) {
-                points.value = pts;
-                if (pts.length === 0 && channelProtocol.value === "opc-ua") {
-                  showMessage("OPC-UA 设备未发现点位，请先扫描点位", "info");
-                }
-              }
-            })
-            .catch((fallbackErr) => {
-              console.error(
-                "Fallback point fetch failed:",
-                fallbackErr.message,
-              );
-              if (channelProtocol.value === "opc-ua") {
-                showMessage(
-                  "获取 OPC-UA 点位失败，请检查设备连接和配置",
-                  "error",
-                );
-              }
-            });
         }
-      });
-  } catch (e) {
-    console.error("fetchPoints error:", e);
-    showMessage("获取点位失败: " + e.message, "error");
+      }
+    }
   } finally {
-    // 不等待后台拉取完成，首屏已就绪
-    loading.value = false;
-    console.log("fetchPoints finished. Loading state:", loading.value);
+    // 刷新完成后，设置下一次定时刷新
+    pointsRefreshTimer = setTimeout(refreshPointsData, 5000);
+  }
+};
+
+const startPointsRefresh = () => {
+  // 清除旧的定时器
+  if (pointsRefreshTimer) {
+    clearTimeout(pointsRefreshTimer);
+  }
+  
+  // 立即执行一次
+  refreshPointsData();
+  
+  console.log("Points auto-refresh started (interval: 5s)");
+};
+
+const stopPointsRefresh = () => {
+  if (pointsRefreshTimer) {
+    clearTimeout(pointsRefreshTimer);
+    pointsRefreshTimer = null;
+    console.log("Points auto-refresh stopped");
   }
 };
 
@@ -2850,6 +2882,7 @@ onMounted(() => {
 onUnmounted(() => {
   if (ws) ws.close();
   if (metricsTimer) clearInterval(metricsTimer);
+  stopPointsRefresh();
 });
 
 // Helpers

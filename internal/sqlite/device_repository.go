@@ -237,6 +237,9 @@ func (r *deviceRepository) GetByID(ctx context.Context, id string) (*model.Devic
 	query := `SELECT id, channel_id, name, enable, interval, device_file, config, storage_enable, storage_strategy, storage_interval, storage_max_records, state, quality_score, fail_count, success_count, last_fail_time, next_retry_time, last_collect_time, create_time, update_time FROM devices WHERE id=?`
 
 	var row deviceRow
+	// 增加超时上下文，设置合理时长（如500ms-1s），避免无限等待
+	ctx, cancel := context.WithTimeout(ctx, 2000*time.Millisecond)
+	defer cancel() // 确保函数退出时释放资源
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&row.ID, &row.ChannelID, &row.Name, &row.Enable, &row.Interval,
 		&row.DeviceFile, &row.Config, &row.StorageEnable, &row.StorageStrategy,
@@ -258,6 +261,8 @@ func (r *deviceRepository) GetByID(ctx context.Context, id string) (*model.Devic
 func (r *deviceRepository) GetByChannelID(ctx context.Context, channelID string) ([]*model.Device, error) {
 	query := `SELECT id, channel_id, name, enable, interval, device_file, config, storage_enable, storage_strategy, storage_interval, storage_max_records, state, quality_score, fail_count, success_count, last_fail_time, next_retry_time, last_collect_time, create_time, update_time FROM devices WHERE channel_id=? ORDER BY create_time DESC`
 
+	ctx, cancel := context.WithTimeout(ctx, 2000*time.Millisecond)
+	defer cancel() // 确保函数退出时释放资源
 	rows, err := r.db.QueryContext(ctx, query, channelID)
 	if err != nil {
 		return nil, fmt.Errorf("查询设备列表失败: %w", err)

@@ -14,6 +14,16 @@
     },
     "LastProbeTime": "2026-02-27T09:00:36.3605456+08:00"
   },
+  "1:Input Registers": {
+    "SlaveID": 1,
+    "RegType": "Input Registers",
+    "Blocks": null,
+    "MaxBatchSize": 0,
+    "RTTModel": {
+      "Samples": {}
+    },
+    "LastProbeTime": "2026-04-14T09:37:38.3629096+08:00"
+  },
   "2:Holding Registers": {
     "SlaveID": 2,
     "RegType": "Holding Registers",

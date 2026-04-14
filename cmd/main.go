@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"edge-gateway/internal/config"
 	"edge-gateway/internal/core"
 	_ "edge-gateway/internal/driver/bacnet"
@@ -128,18 +129,49 @@ func main() {
 
 	pipeline.Start()
 
-	// 6. Start Channels from Config
-	for _, chConfig := range cfg.Channels {
-		// Create a copy to avoid loop variable issues
-		ch := chConfig
-		ch.StopChan = make(chan struct{})
-
-		err := cm.AddChannel(&ch)
+	// 6. Start Channels from Database (优先使用数据库数据)
+	// 设置10秒超时,避免数据库查询无限等待
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var channelsToStart []*model.Channel
+	
+	// 尝试从数据库加载通道
+	dbChannels, err := sqlite.NewChannelService()
+	if err == nil {
+		dbChans, dbErr := dbChannels.GetAllChannelsWithDevices(ctx)
+		if dbErr == nil && len(dbChans) > 0 {
+			zap.L().Info("从数据库加载通道", zap.Int("count", len(dbChans)))
+			channelsToStart = dbChans
+		} else {
+			zap.L().Warn("从数据库加载通道失败,使用配置文件", zap.Error(dbErr))
+			// 降级:使用配置文件
+			for i := range cfg.Channels {
+				channelsToStart = append(channelsToStart, &cfg.Channels[i])
+			}
+		}
+	} else {
+		zap.L().Warn("创建 ChannelService 失败,使用配置文件", zap.Error(err))
+		// 降级:使用配置文件
+		for i := range cfg.Channels {
+			channelsToStart = append(channelsToStart, &cfg.Channels[i])
+		}
+	}
+	
+	// 启动所有通道
+	for _, ch := range channelsToStart {
+		if !ch.Enable {
+			zap.L().Info("通道已禁用,跳过", zap.String("channel", ch.Name))
+			continue
+		}
+		
+		// 添加通道到管理器
+		err := cm.AddChannel(ch)
 		if err != nil {
 			zap.L().Error("Failed to add channel", zap.String("channel", ch.Name), zap.Error(err))
 			continue
 		}
 
+		// 启动通道采集
 		err = cm.StartChannel(ch.ID)
 		if err != nil {
 			zap.L().Error("Failed to start channel", zap.String("channel", ch.Name), zap.Error(err))
