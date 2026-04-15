@@ -42,9 +42,9 @@ service.interceptors.request.use(
 
 service.interceptors.response.use(
   response => {
-    console.log('[Response] Status:', response.status)
-    console.log('[Response] Data:', response.data)
-    console.log('[Response] Full response:', response)
+    // console.log('[Response] Status:', response.status)
+    // console.log('[Response] Data:', response.data)
+    // console.log('[Response] Full response:', response)
     // Check if response.data is an object with code field
     if (response.data && typeof response.data === 'object' && 'code' in response.data) {
       // If code is 0, return the data field

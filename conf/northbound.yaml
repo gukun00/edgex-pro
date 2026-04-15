@@ -54,6 +54,10 @@ mqtt:
             enable: true
             strategy: periodic
             interval: 10s
+        device_001:
+            enable: true
+            strategy: periodic
+            interval: 1s
         opcua-dev-1:
             enable: false
             strategy: periodic

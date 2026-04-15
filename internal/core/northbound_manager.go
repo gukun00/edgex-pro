@@ -7,10 +7,12 @@ import (
 	"edge-gateway/internal/northbound/mqtt"
 	"edge-gateway/internal/northbound/opcua"
 	"edge-gateway/internal/northbound/sparkplugb"
+	"edge-gateway/internal/sqlite"
 	"edge-gateway/internal/storage"
 	"fmt"
 	"log"
 	"sync"
+	"time"
 )
 
 type NorthboundStatus struct {
@@ -32,12 +34,24 @@ type NorthboundManager struct {
 	storage          *storage.Storage
 	ctx              context.Context
 	cancel           context.CancelFunc
-	saveFunc         func(model.NorthboundConfig) error
 	mu               sync.RWMutex
+
+	// SQLite Repositories
+	mqttRepo       sqlite.NorthboundMQTTRepository
+	httpRepo       sqlite.NorthboundHTTPRepository
+	opcuaRepo      sqlite.NorthboundOPCUARepository
+	sparkplugbRepo sqlite.NorthboundSparkplugBRepository
 }
 
-func NewNorthboundManager(cfg model.NorthboundConfig, pipeline *DataPipeline, sb model.SouthboundManager, s *storage.Storage, saveFunc func(model.NorthboundConfig) error) *NorthboundManager {
+func NewNorthboundManager(cfg model.NorthboundConfig, pipeline *DataPipeline, sb model.SouthboundManager, s *storage.Storage) *NorthboundManager {
 	ctx, cancel := context.WithCancel(context.Background())
+
+	// 初始化 Repositories
+	mqttRepo, _ := sqlite.NewNorthboundMQTTRepository()
+	httpRepo, _ := sqlite.NewNorthboundHTTPRepository()
+	opcuaRepo, _ := sqlite.NewNorthboundOPCUARepository()
+	sparkplugbRepo, _ := sqlite.NewNorthboundSparkplugBRepository()
+
 	return &NorthboundManager{
 		config:           cfg,
 		mqttClients:      make(map[string]*mqtt.Client),
@@ -50,7 +64,10 @@ func NewNorthboundManager(cfg model.NorthboundConfig, pipeline *DataPipeline, sb
 		storage:          s,
 		ctx:              ctx,
 		cancel:           cancel,
-		saveFunc:         saveFunc,
+		mqttRepo:         mqttRepo,
+		httpRepo:         httpRepo,
+		opcuaRepo:        opcuaRepo,
+		sparkplugbRepo:   sparkplugbRepo,
 	}
 }
 
@@ -274,10 +291,54 @@ func (nm *NorthboundManager) Stop() {
 }
 
 func (nm *NorthboundManager) GetConfig() model.NorthboundConfig {
-	nm.mu.RLock()
-	defer nm.mu.RUnlock()
+	// 从数据库实时读取配置，保证数据一致性
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 
-	// Copy status to config before returning
+	var config model.NorthboundConfig
+
+	// 加载 MQTT 配置
+	if nm.mqttRepo != nil {
+		mqttConfigs, err := nm.mqttRepo.GetAll(ctx)
+		if err != nil {
+			log.Printf("Failed to load MQTT configs from DB: %v", err)
+		} else {
+			config.MQTT = mqttConfigs
+		}
+	}
+
+	// 加载 HTTP 配置
+	if nm.httpRepo != nil {
+		httpConfigs, err := nm.httpRepo.GetAll(ctx)
+		if err != nil {
+			log.Printf("Failed to load HTTP configs from DB: %v", err)
+		} else {
+			config.HTTP = httpConfigs
+		}
+	}
+
+	// 加载 OPC UA 配置
+	if nm.opcuaRepo != nil {
+		opcuaConfigs, err := nm.opcuaRepo.GetAll(ctx)
+		if err != nil {
+			log.Printf("Failed to load OPC UA configs from DB: %v", err)
+		} else {
+			config.OPCUA = opcuaConfigs
+		}
+	}
+
+	// 加载 Sparkplug B 配置
+	if nm.sparkplugbRepo != nil {
+		sparkplugConfigs, err := nm.sparkplugbRepo.GetAll(ctx)
+		if err != nil {
+			log.Printf("Failed to load Sparkplug B configs from DB: %v", err)
+		} else {
+			config.SparkplugB = sparkplugConfigs
+		}
+	}
+
+	// 添加实时状态信息
+	nm.mu.RLock()
 	status := make(map[string]int)
 	for id, client := range nm.mqttClients {
 		status[id] = client.GetStatus()
@@ -285,11 +346,10 @@ func (nm *NorthboundManager) GetConfig() model.NorthboundConfig {
 	for id, client := range nm.sparkplugClients {
 		status[id] = client.GetStatus()
 	}
-	// OPC UA status usually implies running if in the map
+	nm.mu.RUnlock()
 
-	cfg := nm.config
-	cfg.Status = status
-	return cfg
+	config.Status = status
+	return config
 }
 
 // MQTT Operations (Implemented in northbound_manager_ext.go)
@@ -307,6 +367,14 @@ func (nm *NorthboundManager) DeleteMQTTConfig(id string) error {
 		delete(nm.mqttClients, id)
 	}
 
+	// 从数据库中删除
+	if nm.mqttRepo != nil {
+		ctx := context.Background()
+		if err := nm.mqttRepo.Delete(ctx, id); err != nil {
+			return fmt.Errorf("failed to delete MQTT config from DB: %w", err)
+		}
+	}
+
 	// Remove from config
 	newConfigs := []model.MQTTConfig{}
 	for _, c := range nm.config.MQTT {
@@ -316,11 +384,10 @@ func (nm *NorthboundManager) DeleteMQTTConfig(id string) error {
 	}
 	nm.config.MQTT = newConfigs
 
-	return nm.saveConfig()
+	return nil
 }
 
-// SparkplugB Operations
-
+// UpsertSparkplugBConfig SparkplugB Operations
 func (nm *NorthboundManager) UpsertSparkplugBConfig(cfg model.SparkplugBConfig) error {
 	nm.mu.Lock()
 	defer nm.mu.Unlock()
@@ -337,8 +404,18 @@ func (nm *NorthboundManager) UpsertSparkplugBConfig(cfg model.SparkplugBConfig) 
 		nm.config.SparkplugB = append(nm.config.SparkplugB, cfg)
 	}
 
-	if err := nm.saveConfig(); err != nil {
-		return err
+	// 保存到数据库
+	if nm.sparkplugbRepo != nil {
+		ctx := context.Background()
+		var err error
+		if found {
+			err = nm.sparkplugbRepo.Update(ctx, cfg)
+		} else {
+			err = nm.sparkplugbRepo.Create(ctx, cfg)
+		}
+		if err != nil {
+			return fmt.Errorf("failed to save Sparkplug B config to DB: %w", err)
+		}
 	}
 
 	client, exists := nm.sparkplugClients[cfg.ID]
@@ -351,15 +428,24 @@ func (nm *NorthboundManager) UpsertSparkplugBConfig(cfg model.SparkplugBConfig) 
 		return nil
 	}
 
-	if !exists {
-		newClient := sparkplugb.NewClient(cfg)
-		if err := newClient.Start(); err != nil {
-			return err
+	// 异步启动客户端，不阻塞配置保存
+	go func(config model.SparkplugBConfig, clientExists bool, existingClient *sparkplugb.Client) {
+		if !clientExists {
+			newClient := sparkplugb.NewClient(config)
+			if err := newClient.Start(); err != nil {
+				log.Printf("Failed to start Sparkplug B client [%s]: %v (config saved, will retry on next restart)", config.Name, err)
+				return
+			}
+			nm.mu.Lock()
+			nm.sparkplugClients[config.ID] = newClient
+			nm.mu.Unlock()
+			log.Printf("Sparkplug B client [%s] started successfully", config.Name)
+		} else {
+			if err := existingClient.UpdateConfig(config); err != nil {
+				log.Printf("Failed to update Sparkplug B client [%s]: %v", config.Name, err)
+			}
 		}
-		nm.sparkplugClients[cfg.ID] = newClient
-	} else {
-		return client.UpdateConfig(cfg)
-	}
+	}(cfg, exists, client)
 
 	return nil
 }
@@ -373,6 +459,14 @@ func (nm *NorthboundManager) DeleteSparkplugBConfig(id string) error {
 		delete(nm.sparkplugClients, id)
 	}
 
+	// 从数据库中删除
+	if nm.sparkplugbRepo != nil {
+		ctx := context.Background()
+		if err := nm.sparkplugbRepo.Delete(ctx, id); err != nil {
+			return fmt.Errorf("failed to delete Sparkplug B config from DB: %w", err)
+		}
+	}
+
 	newConfigs := []model.SparkplugBConfig{}
 	for _, c := range nm.config.SparkplugB {
 		if c.ID != id {
@@ -381,7 +475,7 @@ func (nm *NorthboundManager) DeleteSparkplugBConfig(id string) error {
 	}
 	nm.config.SparkplugB = newConfigs
 
-	return nm.saveConfig()
+	return nil
 }
 
 // OPC UA Operations
@@ -402,8 +496,18 @@ func (nm *NorthboundManager) UpsertOPCUAConfig(cfg model.OPCUAConfig) error {
 		nm.config.OPCUA = append(nm.config.OPCUA, cfg)
 	}
 
-	if err := nm.saveConfig(); err != nil {
-		return err
+	// 保存到数据库
+	if nm.opcuaRepo != nil {
+		ctx := context.Background()
+		var err error
+		if found {
+			err = nm.opcuaRepo.Update(ctx, cfg)
+		} else {
+			err = nm.opcuaRepo.Create(ctx, cfg)
+		}
+		if err != nil {
+			return fmt.Errorf("failed to save OPC UA config to DB: %w", err)
+		}
 	}
 
 	server, exists := nm.opcuaServers[cfg.ID]
@@ -416,15 +520,24 @@ func (nm *NorthboundManager) UpsertOPCUAConfig(cfg model.OPCUAConfig) error {
 		return nil
 	}
 
-	if !exists {
-		newServer := opcua.NewServer(cfg, nm.sb)
-		if err := newServer.Start(); err != nil {
-			return err
+	// 异步启动服务器，不阻塞配置保存
+	go func(config model.OPCUAConfig, serverExists bool, existingServer *opcua.Server) {
+		if !serverExists {
+			newServer := opcua.NewServer(config, nm.sb)
+			if err := newServer.Start(); err != nil {
+				log.Printf("Failed to start OPC UA server [%s]: %v (config saved, will retry on next restart)", config.Name, err)
+				return
+			}
+			nm.mu.Lock()
+			nm.opcuaServers[config.ID] = newServer
+			nm.mu.Unlock()
+			log.Printf("OPC UA server [%s] started successfully", config.Name)
+		} else {
+			if err := existingServer.UpdateConfig(config); err != nil {
+				log.Printf("Failed to update OPC UA server [%s]: %v", config.Name, err)
+			}
 		}
-		nm.opcuaServers[cfg.ID] = newServer
-	} else {
-		return server.UpdateConfig(cfg)
-	}
+	}(cfg, exists, server)
 
 	return nil
 }
@@ -438,6 +551,14 @@ func (nm *NorthboundManager) DeleteOPCUAConfig(id string) error {
 		delete(nm.opcuaServers, id)
 	}
 
+	// 从数据库中删除
+	if nm.opcuaRepo != nil {
+		ctx := context.Background()
+		if err := nm.opcuaRepo.Delete(ctx, id); err != nil {
+			return fmt.Errorf("failed to delete OPC UA config from DB: %w", err)
+		}
+	}
+
 	newConfigs := []model.OPCUAConfig{}
 	for _, c := range nm.config.OPCUA {
 		if c.ID != id {
@@ -446,13 +567,61 @@ func (nm *NorthboundManager) DeleteOPCUAConfig(id string) error {
 	}
 	nm.config.OPCUA = newConfigs
 
-	return nm.saveConfig()
+	return nil
 }
 
-func (nm *NorthboundManager) saveConfig() error {
-	if nm.saveFunc != nil {
-		return nm.saveFunc(nm.config)
+// LoadConfigFromDB 从数据库加载北向配置
+func (nm *NorthboundManager) LoadConfigFromDB(ctx context.Context) error {
+	nm.mu.Lock()
+	defer nm.mu.Unlock()
+
+	var config model.NorthboundConfig
+
+	// 加载 MQTT 配置
+	if nm.mqttRepo != nil {
+		mqttConfigs, err := nm.mqttRepo.GetAll(ctx)
+		if err != nil {
+			log.Printf("Failed to load MQTT configs from DB: %v", err)
+		} else {
+			config.MQTT = mqttConfigs
+			log.Printf("Loaded %d MQTT configs from database", len(mqttConfigs))
+		}
 	}
+
+	// 加载 HTTP 配置
+	if nm.httpRepo != nil {
+		httpConfigs, err := nm.httpRepo.GetAll(ctx)
+		if err != nil {
+			log.Printf("Failed to load HTTP configs from DB: %v", err)
+		} else {
+			config.HTTP = httpConfigs
+			log.Printf("Loaded %d HTTP configs from database", len(httpConfigs))
+		}
+	}
+
+	// 加载 OPC UA 配置
+	if nm.opcuaRepo != nil {
+		opcuaConfigs, err := nm.opcuaRepo.GetAll(ctx)
+		if err != nil {
+			log.Printf("Failed to load OPC UA configs from DB: %v", err)
+		} else {
+			config.OPCUA = opcuaConfigs
+			log.Printf("Loaded %d OPC UA configs from database", len(opcuaConfigs))
+		}
+	}
+
+	// 加载 Sparkplug B 配置
+	if nm.sparkplugbRepo != nil {
+		sparkplugConfigs, err := nm.sparkplugbRepo.GetAll(ctx)
+		if err != nil {
+			log.Printf("Failed to load Sparkplug B configs from DB: %v", err)
+		} else {
+			config.SparkplugB = sparkplugConfigs
+			log.Printf("Loaded %d Sparkplug B configs from database", len(sparkplugConfigs))
+		}
+	}
+
+	nm.config = config
 	return nil
 }
 

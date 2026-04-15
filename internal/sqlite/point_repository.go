@@ -132,13 +132,11 @@ func modelToPointRow(point model.Point, deviceID, channelID string) *pointRow {
 		ReadWrite: point.ReadWrite,
 	}
 
-	if point.RegisterType.String() != "" {
-		row.RegisterType = sql.NullString{String: point.RegisterType.String(), Valid: true}
-	}
+	// RegisterType 总是保存，即使为零值也保存（默认为 Holding Registers）
+	row.RegisterType = sql.NullString{String: point.RegisterType.String(), Valid: true}
 
-	if point.FunctionCode > 0 {
-		row.FunctionCode = sql.NullInt64{Int64: int64(point.FunctionCode), Valid: true}
-	}
+	// FunctionCode 总是保存，0 也是有效值（表示使用标准功能码）
+	row.FunctionCode = sql.NullInt64{Int64: int64(point.FunctionCode), Valid: true}
 
 	if point.Scale != 1.0 {
 		row.Scale = sql.NullFloat64{Float64: point.Scale, Valid: true}

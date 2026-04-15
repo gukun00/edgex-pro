@@ -236,7 +236,7 @@ const updateDeviceEnable = (record) => {
 const saveSettings = async () => {
   loading.value = true
   try {
-    await request.post('/api/northbound/sparkplugb', form.value)
+    await request.post('/api/northbound/sparkplug_b', form.value)
     showMessage('Sparkplug B 配置保存成功', 'success')
     visible.value = false
     emit('saved')

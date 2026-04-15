@@ -8,8 +8,43 @@
       </a-button>
     </div>
 
+    <!-- 查询和筛选区域 -->
+    <div class="filter-container">
+      <a-input
+        v-model="searchKeyword"
+        placeholder="搜索通道名称或地址"
+        allow-clear
+        style="width: 300px"
+        @press-enter="applyFilters"
+      >
+        <template #prefix>
+          <icon-search />
+        </template>
+      </a-input>
+      <a-select
+        v-model="protocolFilter"
+        placeholder="协议类型"
+        allow-clear
+        style="width: 150px"
+      >
+        <a-option value="mqtt">MQTT</a-option>
+        <a-option value="http">HTTP</a-option>
+        <a-option value="opcua">OPC UA</a-option>
+        <a-option value="sparkplug_b">Sparkplug B</a-option>
+      </a-select>
+      <a-button type="primary" @click="applyFilters">
+        <template #icon>
+          <icon-search />
+        </template>
+        查询
+      </a-button>
+      <a-button v-if="searchKeyword || protocolFilter" type="text" @click="clearFilters">
+        清除筛选
+      </a-button>
+    </div>
+
     <div v-if="loading" style="display: flex; justify-content: center; padding: 120px 0">
-      <a-spin size="32" />
+      <a-spin :size="32" />
     </div>
 
     <a-empty v-else-if="hasNoChannels" style="padding: 120px 0">
@@ -19,35 +54,35 @@
     </a-empty>
 
     <div v-else class="channels-container">
-      <div v-if="config.mqtt && config.mqtt.length > 0" class="channel-item">
+      <div v-if="filteredConfig.mqtt && filteredConfig.mqtt.length > 0" class="channel-item">
         <NorthboundMqtt
-          :items="config.mqtt"
-          :connection-status="config.status"
+          :items="filteredConfig.mqtt"
+          :connection-status="filteredConfig.status"
           @help="openMqttHelp"
           @settings="openMqttSettings"
           @stats="openMqttStats"
           @delete="deleteProtocol"
         />
       </div>
-      <div v-if="config.http && config.http.length > 0" class="channel-item">
+      <div v-if="filteredConfig.http && filteredConfig.http.length > 0" class="channel-item">
         <NorthboundHttp
-          :items="config.http"
+          :items="filteredConfig.http"
           @settings="openHttpSettings"
           @delete="deleteProtocol"
         />
       </div>
-      <div v-if="config.opcua && config.opcua.length > 0" class="channel-item">
+      <div v-if="filteredConfig.opcua && filteredConfig.opcua.length > 0" class="channel-item">
         <NorthboundOpcua
-          :items="config.opcua"
+          :items="filteredConfig.opcua"
           @help="openOpcuaHelp"
           @settings="openOpcuaSettings"
           @stats="openOpcuaStats"
           @delete="deleteProtocol"
         />
       </div>
-      <div v-if="config.sparkplug_b && config.sparkplug_b.length > 0" class="channel-item">
+      <div v-if="filteredConfig.sparkplug_b && filteredConfig.sparkplug_b.length > 0" class="channel-item">
         <NorthboundSparkplug
-          :items="config.sparkplug_b"
+          :items="filteredConfig.sparkplug_b"
           :connection-status="config.status"
           @settings="openSparkplugBSettings"
           @delete="deleteProtocol"
@@ -140,7 +175,8 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { IconPlus, IconCloud, IconUpload, IconSwap, IconStorage } from '@arco-design/web-vue/es/icon'
+import { IconPlus, IconCloud, IconUpload, IconSwap, IconStorage, IconSearch } from '@arco-design/web-vue/es/icon'
+import { Modal } from '@arco-design/web-vue'
 import { showMessage } from '@/composables/useGlobalState'
 import request from '@/utils/request'
 
@@ -160,8 +196,56 @@ const loading = ref(false)
 const config = ref({ mqtt: [], http: [], opcua: [], sparkplug_b: [], status: {} })
 const allDevices = ref([])
 
+// 搜索和筛选
+const searchKeyword = ref('')
+const protocolFilter = ref('')
+
+// 过滤后的通道数据
+const filteredConfig = computed(() => {
+  const keyword = searchKeyword.value.toLowerCase()
+  const protocol = protocolFilter.value
+  
+  const filterItems = (items, type) => {
+    if (!items || items.length === 0) return []
+    
+    // 如果选择了协议类型，但不是当前类型，返回空数组
+    if (protocol && protocol !== type) return []
+    
+    // 如果没有搜索关键词，返回所有项
+    if (!keyword) return items
+    
+    // 根据关键词过滤
+    return items.filter(item => {
+      const name = (item.name || '').toLowerCase()
+      const broker = (item.broker || item.url || item.endpoint || '').toLowerCase()
+      return name.includes(keyword) || broker.includes(keyword)
+    })
+  }
+  
+  return {
+    mqtt: filterItems(config.value.mqtt, 'mqtt'),
+    http: filterItems(config.value.http, 'http'),
+    opcua: filterItems(config.value.opcua, 'opcua'),
+    sparkplug_b: filterItems(config.value.sparkplug_b, 'sparkplug_b'),
+    status: config.value.status
+  }
+})
+
+// 清除筛选
+const clearFilters = () => {
+  searchKeyword.value = ''
+  protocolFilter.value = ''
+}
+
+// 应用筛选（由于使用计算属性，实际上是自动的，这里保留用于未来扩展）
+const applyFilters = () => {
+  // 计算属性会自动响应变化，这里可以添加额外的逻辑
+  // console.log('应用筛选:', { keyword: searchKeyword.value, protocol: protocolFilter.value })
+  fetchConfig()
+}
+
 const hasNoChannels = computed(() => {
-  const c = config.value
+  const c = filteredConfig.value
   return (!c.mqtt || c.mqtt.length === 0) &&
     (!c.http || c.http.length === 0) &&
     (!c.opcua || c.opcua.length === 0) &&
@@ -284,14 +368,21 @@ const openOpcuaStats = (item) => {
 }
 
 const deleteProtocol = async (type, id) => {
-  if (!confirm('确定要删除该配置吗？')) return
-  try {
-    await request.delete(`/api/northbound/${type}/${id}`)
-    showMessage('删除成功', 'success')
-    fetchConfig()
-  } catch (e) {
-    showMessage('删除失败: ' + e.message, 'error')
-  }
+  Modal.confirm({
+    title: '确认删除',
+    content: '确定要删除该配置吗？此操作不可恢复。',
+    okText: '确定',
+    cancelText: '取消',
+    onOk: async () => {
+      try {
+        await request.delete(`/api/northbound/${type}/${id}`)
+        showMessage('删除成功', 'success')
+        fetchConfig()
+      } catch (e) {
+        showMessage('删除失败: ' + e.message, 'error')
+      }
+    }
+  })
 }
 
 onMounted(fetchConfig)
@@ -316,6 +407,18 @@ onMounted(fetchConfig)
   font-size: 20px;
   font-weight: 600;
   color: #1e293b;
+}
+
+/* 筛选区域样式 */
+.filter-container {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 16px;
+  background-color: #f8fafc;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
 }
 
 .channels-container {

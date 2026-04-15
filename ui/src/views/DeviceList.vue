@@ -354,7 +354,7 @@
             </template>
             开始扫描
           </a-button>
-          <a-text v-if="isScanning" type="secondary" style="line-height: 32px;">{{ scanStatus }}</a-text>
+          <span v-if="isScanning" class="text-secondary" style="line-height: 32px;">{{ scanStatus }}</span>
         </a-space>
         
         <a-progress v-if="isScanning" :percent="scanProgress" :status="'active'" :stroke-width="8" />
@@ -1332,5 +1332,11 @@ onMounted(() => {
   .industrial-card {
     overflow-x: auto;
   }
+}
+
+/* 辅助文本样式 */
+.text-secondary {
+  color: #86909c;
+  font-size: 14px;
 }
 </style>

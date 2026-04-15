@@ -95,14 +95,20 @@ func main() {
 	})
 
 	// 5. Init Northbound Manager
-	nbm := core.NewNorthboundManager(cfg.Northbound, pipeline, cm, store, func(nbCfg model.NorthboundConfig) error {
-		cfg.Northbound = nbCfg
-		return config.SaveConfig(*confDir, cfg)
-	})
+	nbm := core.NewNorthboundManager(cfg.Northbound, pipeline, cm, store)
 	nbm.SetChannelManager(cm)
 	cm.SetStatusHandler(func(deviceID string, status int) {
 		nbm.OnDeviceStatusChange(deviceID, status)
 	})
+
+	// 从数据库加载北向配置
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := nbm.LoadConfigFromDB(ctx); err != nil {
+		zap.L().Warn("从数据库加载北向配置失败，使用配置文件", zap.Error(err))
+	} else {
+		zap.L().Info("从数据库加载北向配置成功")
+	}
 
 	// Connect Edge Compute to Northbound
 	ecm.SetNorthboundManager(nbm)
@@ -131,14 +137,14 @@ func main() {
 
 	// 6. Start Channels from Database (优先使用数据库数据)
 	// 设置10秒超时,避免数据库查询无限等待
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel2()
 	var channelsToStart []*model.Channel
-	
+
 	// 尝试从数据库加载通道
 	dbChannels, err := sqlite.NewChannelService()
 	if err == nil {
-		dbChans, dbErr := dbChannels.GetAllChannelsWithDevices(ctx)
+		dbChans, dbErr := dbChannels.GetAllChannelsWithDevices(ctx2)
 		if dbErr == nil && len(dbChans) > 0 {
 			zap.L().Info("从数据库加载通道", zap.Int("count", len(dbChans)))
 			channelsToStart = dbChans
@@ -156,14 +162,14 @@ func main() {
 			channelsToStart = append(channelsToStart, &cfg.Channels[i])
 		}
 	}
-	
+
 	// 启动所有通道
 	for _, ch := range channelsToStart {
 		if !ch.Enable {
 			zap.L().Info("通道已禁用,跳过", zap.String("channel", ch.Name))
 			continue
 		}
-		
+
 		// 添加通道到管理器
 		err := cm.AddChannel(ch)
 		if err != nil {

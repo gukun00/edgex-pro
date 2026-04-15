@@ -54,6 +54,9 @@
             </template>
             刷新
           </a-button>
+          <a-divider direction="vertical" />
+          <span class="text-xs text-gray-500">自动刷新</span>
+          <a-switch v-model="autoRefreshEnabled" size="small" @change="handleAutoRefreshChange" />
           <a-button type="text" size="small" class="help-trigger-btn" @click="helpVisible = true">
             <template #icon>
               <IconQuestionCircle />
@@ -303,8 +306,7 @@
             </a-col>
             <a-col :span="12">
               <a-form-item field="bacnetInstance" label="实例 ID">
-                <a-input-number v-model="pointDialog.bacnetInstance" :min="0"
-                  @change="updateBACnetAddress" />
+                <a-input-number v-model="pointDialog.bacnetInstance" :min="0" @change="updateBACnetAddress" />
               </a-form-item>
             </a-col>
             <a-col :span="24">
@@ -401,8 +403,7 @@
                     <a-row :gutter="16">
                       <a-col :span="24">
                         <a-form-item field="formatPreset" label="数据格式">
-                          <a-select v-model="formatPresetSelected"
-                            @change="onSelectFormatPreset">
+                          <a-select v-model="formatPresetSelected" @change="onSelectFormatPreset">
                             <a-option v-for="item in formatPresets" :key="item.id" :value="item.id">
                               {{ item.label }}
                             </a-option>
@@ -416,8 +417,8 @@
                       </a-col>
                       <a-col :span="12">
                         <a-form-item field="read_formula_template" label="读公式模板">
-                          <a-select v-model="pointDialog.form.read_formula_template"
-                            clearable @change="onSelectFormulaTemplate('read')">
+                          <a-select v-model="pointDialog.form.read_formula_template" clearable
+                            @change="onSelectFormulaTemplate('read')">
                             <a-option v-for="item in formulaTemplates" :key="item.expr" :value="item.expr">
                               {{ item.label }}
                             </a-option>
@@ -439,8 +440,8 @@
                       </a-col>
                       <a-col :span="12">
                         <a-form-item field="write_formula_template" label="写公式模板">
-                          <a-select v-model="pointDialog.form.write_formula_template"
-                            clearable @change="onSelectFormulaTemplate('write')">
+                          <a-select v-model="pointDialog.form.write_formula_template" clearable
+                            @change="onSelectFormulaTemplate('write')">
                             <a-option v-for="item in formulaTemplates" :key="item.expr" :value="item.expr">
                               {{ item.label }}
                             </a-option>
@@ -524,11 +525,12 @@
             </a-col>
             <a-col :span="12">
               <a-form-item field="read_formula_template" label="读公式模板">
-                <a-select v-model="pointDialog.form.read_formula_template" clearable @change="onSelectFormulaTemplate('read')">
-                <a-option v-for="item in formulaTemplates" :key="item.expr" :value="item.expr">
-                  {{ item.label }}
-                </a-option>
-              </a-select>
+                <a-select v-model="pointDialog.form.read_formula_template" clearable
+                  @change="onSelectFormulaTemplate('read')">
+                  <a-option v-for="item in formulaTemplates" :key="item.expr" :value="item.expr">
+                    {{ item.label }}
+                  </a-option>
+                </a-select>
               </a-form-item>
             </a-col>
             <a-col :span="12">
@@ -856,8 +858,8 @@
             <a-input v-model="writeDialog.valueStr" placeholder="请输入要写入的字符串" size="small" autofocus />
           </template>
           <template v-else>
-            <a-input-number v-model="writeDialog.valueNum" :step="0.01" placeholder="请输入要写入的数值"
-              size="small" autofocus />
+            <a-input-number v-model="writeDialog.valueNum" :step="0.01" placeholder="请输入要写入的数值" size="small"
+              autofocus />
           </template>
         </a-form-item>
 
@@ -1032,11 +1034,18 @@ const goBack = () => {
 const channelId = computed(() => route.params.channelId);
 const deviceId = computed(() => route.params.deviceId);
 
+// 自动刷新开关状态
+const autoRefreshEnabled = ref(false);
+
 // Watch for route changes to refresh data
 watch([channelId, deviceId], () => {
   fetchPoints();
   fetchChannel();
   fetchMetrics();
+  // 如果自动刷新已开启，重新启动指标刷新
+  if (autoRefreshEnabled.value) {
+    startMetricsRefresh();
+  }
 });
 
 // Point Filtering & Selection
@@ -1122,7 +1131,7 @@ const tableColumns = [
   {
     title: "数值",
     slotName: "value",
-    width: 150,
+    width: 200,
     ellipsis: true,
   },
   {
@@ -1288,7 +1297,7 @@ const pointDialog = reactive({
   visible: false,
   isEdit: false,
   loading: false,
-  registerType: "holding",
+  registerType: "Holding Registers",
   registerIndex: 1,
   // 注意：functionCode 字段仅用于显示，不参与实际的 Modbus 通信
   // 后端通过 registerType 自动推导标准功能码，此字段的值不会影响解析结果
@@ -1895,10 +1904,10 @@ const onSelectFormulaTemplate = (type) => {
 };
 
 const registerTypes = [
-  { title: "Coils (outputs) - 01", value: "coil" },
-  { title: "Discrete Inputs - 02", value: "discrete" },
-  { title: "Input Registers - 04", value: "input" },
-  { title: "Holding Registers - 03", value: "holding" },
+  "Coils (outputs)",
+  "Discrete Inputs",
+  "Input Registers",
+  "Holding Registers",
 ];
 
 const registerIndexError = ref("");
@@ -2002,7 +2011,7 @@ const parseAddressToUI = (addrStr) => {
     const displayAddress = addr + startAddress;
 
     // Set register type and function code
-    pointDialog.registerType = "holding";
+    pointDialog.registerType = "Holding Registers";
     pointDialog.registerIndex = displayAddress;
     pointDialog.functionCode = 3;
   } else if (channelProtocol.value === "bacnet-ip") {
@@ -2048,8 +2057,8 @@ const openAddDialog = () => {
   };
 
   // Defaults
-  pointDialog.registerType = "holding";
-  pointDialog.form.register_type = "holding";
+  pointDialog.registerType = "Holding Registers";
+  pointDialog.form.register_type = "Holding Registers";
   pointDialog.registerIndex = 1;
   pointDialog.functionCode = 3;
   pointDialog.bacnetType = "AnalogInput";
@@ -2207,7 +2216,8 @@ const submitPoint = async () => {
       "success",
     );
     pointDialog.visible = false;
-    fetchPoints(); // Refresh list
+    // 编辑成功后，立即刷新点位数据
+    await fetchPoints();
   } catch (e) {
     showMessage(e.message, "error");
   } finally {
@@ -2226,7 +2236,7 @@ const executeDelete = async () => {
   try {
     if (deleteDialog.isBatch) {
       // Batch delete
-      await request.deletePoints(
+      await request.delete(
         `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
         { data: selection.selectedIds },
       );
@@ -2235,7 +2245,7 @@ const executeDelete = async () => {
     } else {
       // Single delete
       if (!deleteDialog.point) return;
-      await request.deletePoint(
+      await request.delete(
         `/api/channels/${channelId.value}/devices/${deviceId.value}/points/${deleteDialog.point.id}`,
       );
       showMessage("点位删除成功", "success");
@@ -2298,7 +2308,7 @@ const onCloneChannelChange = async (cid) => {
   cloneDialog.selectAll = false;
   try {
     if (!cid) return;
-    const devs = await request.getDevices(`/api/channels/${cid}/devices`, {
+    const devs = await request.get(`/api/channels/${cid}/devices`, {
       timeout: 10000,
       silent: true,
     });
@@ -2374,7 +2384,7 @@ const executeClone = async () => {
       write_formula: "",
     }));
 
-    await request.clonePointsToCurrentDevice(
+    await request.post(
       `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
       payload,
       { timeout: 10000, silent: true },
@@ -2396,27 +2406,25 @@ const fetchPoints = async () => {
   );
   loading.value = true;
   try {
-    // 1) 优先获取设备信息（包含点位配置），快速首屏渲染
-    if (!deviceInfo.value) {
-      try {
-        console.log("Fetching device info...");
-        const dev = await request.getDevice(
-          `/api/channels/${channelId.value}/devices/${deviceId.value}`,
+    // 1) 获取设备信息（包含点位配置），确保数据最新
+    try {
+      console.log("Fetching device info...");
+      const dev = await request.get(
+        `/api/channels/${channelId.value}/devices/${deviceId.value}`,
+      );
+      if (dev) {
+        deviceInfo.value = dev;
+        globalState.navTitle = deviceInfo.value.name;
+        console.log(
+          "Device info fetched:",
+          dev.name,
+          "Points count:",
+          dev.points?.length,
         );
-        if (dev) {
-          deviceInfo.value = dev;
-          globalState.navTitle = deviceInfo.value.name;
-          console.log(
-            "Device info fetched:",
-            dev.name,
-            "Points count:",
-            dev.points?.length,
-          );
-        }
-      } catch (e) {
-        console.error("Failed to fetch device info", e);
-        showMessage("获取设备信息失败: " + e.message, "error");
       }
+    } catch (e) {
+      console.error("Failed to fetch device info", e);
+      showMessage("获取设备信息失败: " + e.message, "error");
     }
 
     // 2) 对于 OPC-UA 设备，确保 endpoint 配置存在
@@ -2475,8 +2483,10 @@ const fetchPoints = async () => {
       console.warn("Fetch realtime values failed", e);
     }
 
-    // 5) 启动后台定时刷新
-    startPointsRefresh();
+    // 5) 如果自动刷新已开启，确保后台定时刷新正在运行
+    if (autoRefreshEnabled.value && !pointsRefreshTimer) {
+      startPointsRefresh();
+    }
   } catch (error) {
     console.error("fetchPoints error:", error);
   } finally {
@@ -2494,16 +2504,16 @@ const refreshPointsData = async () => {
     pointsRefreshTimer = null;
   }
   if (!channelId.value || !deviceId.value) return;
-  
+
   console.log("Triggering background point fetch...");
   const timeout = channelProtocol.value === "opc-ua" ? 10000 : 5000;
-  
+
   try {
     const pts = await request.get(
       `/api/channels/${channelId.value}/devices/${deviceId.value}/points`,
       { timeout: timeout, silent: true },
     );
-    
+
     if (Array.isArray(pts) && pts.length > 0) {
       console.log(
         "Background point fetch successful, updating points. Points:",
@@ -2565,10 +2575,10 @@ const startPointsRefresh = () => {
   if (pointsRefreshTimer) {
     clearTimeout(pointsRefreshTimer);
   }
-  
+
   // 立即执行一次
   refreshPointsData();
-  
+
   console.log("Points auto-refresh started (interval: 5s)");
 };
 
@@ -2577,6 +2587,19 @@ const stopPointsRefresh = () => {
     clearTimeout(pointsRefreshTimer);
     pointsRefreshTimer = null;
     console.log("Points auto-refresh stopped");
+  }
+};
+
+// 处理自动刷新开关变化
+const handleAutoRefreshChange = (checked) => {
+  if (checked) {
+    startPointsRefresh();
+    startMetricsRefresh();
+    showMessage("已开启自动刷新（5秒/次）", "success");
+  } else {
+    stopPointsRefresh();
+    stopMetricsRefresh();
+    showMessage("已关闭自动刷新", "info");
   }
 };
 
@@ -2788,6 +2811,7 @@ const connectWs = () => {
 
   ws.onopen = () => {
     globalState.wsStatus.connected = true;
+    console.log("WebSocket connected successfully");
   };
 
   ws.onmessage = (event) => {
@@ -2809,8 +2833,15 @@ const connectWs = () => {
     }
   };
 
+  ws.onerror = (error) => {
+    // WebSocket 连接失败时静默处理，不影响其他功能
+    console.warn("WebSocket connection failed, realtime updates disabled");
+    globalState.wsStatus.connected = false;
+  };
+
   ws.onclose = () => {
     globalState.wsStatus.connected = false;
+    console.log("WebSocket connection closed");
   };
 };
 
@@ -2866,22 +2897,49 @@ const fetchMetrics = async () => {
     console.error("Failed to fetch metrics", e);
   } finally {
     metrics.loading = false;
+    // 如果自动刷新已开启，设置下一次定时刷新
+    if (autoRefreshEnabled.value) {
+      metricsTimer = setTimeout(fetchMetrics, 5000);
+    }
   }
 };
 
 let metricsTimer = null;
 
+// 启动指标自动刷新
+const startMetricsRefresh = () => {
+  if (metricsTimer) {
+    clearTimeout(metricsTimer);
+  }
+  // 立即执行一次
+  fetchMetrics();
+  console.log("Metrics auto-refresh started (interval: 5s)");
+};
+
+// 停止指标自动刷新
+const stopMetricsRefresh = () => {
+  if (metricsTimer) {
+    clearTimeout(metricsTimer);
+    metricsTimer = null;
+    console.log("Metrics auto-refresh stopped");
+  }
+};
+
 onMounted(() => {
   fetchPoints();
   fetchChannel();
   connectWs();
+  // 初始加载指标
   fetchMetrics();
-  metricsTimer = setInterval(fetchMetrics, 5000);
+  // 如果自动刷新已开启，启动指标自动刷新
+  if (autoRefreshEnabled.value) {
+    startMetricsRefresh();
+  }
 });
 
 onUnmounted(() => {
   if (ws) ws.close();
-  if (metricsTimer) clearInterval(metricsTimer);
+  stopMetricsRefresh();
   stopPointsRefresh();
 });
 
@@ -3131,7 +3189,8 @@ const normalizeWriteValue = () => {
 .value-cell {
   cursor: pointer;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
   padding: 8px 0;
 }
 
@@ -3139,13 +3198,13 @@ const normalizeWriteValue = () => {
   font-weight: 500;
   color: #374151;
   font-size: 14px;
-  margin-bottom: 4px;
 }
 
 .value-unit {
   font-size: 12px;
   color: #6b7280;
   margin-left: 4px;
+  white-space: nowrap;
 }
 
 .value-hint {
@@ -3213,9 +3272,9 @@ const normalizeWriteValue = () => {
 :deep(.arco-modal),
 :deep(.arco-tabs-tab),
 :deep(.arco-radio-button),
-:deep(.arco-switch) {
+/* :deep(.arco-switch) {
   border-radius: 0 !important;
-}
+} */
 
 /* 所有 a-input 通过 .mono-input 类强制切换为等宽字体 */
 .mono-input :deep(.arco-input),
@@ -3564,5 +3623,14 @@ const normalizeWriteValue = () => {
 .help-trigger-btn:hover {
   background-color: #f1f5f9;
   color: #1e293b;
+}
+
+/* 自动刷新开关样式 */
+.text-xs {
+  font-size: 12px;
+}
+
+.text-gray-500 {
+  color: #6b7280;
 }
 </style>

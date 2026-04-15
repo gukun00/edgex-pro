@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { Message } from '@arco-design/web-vue'
 
 export const globalState = reactive({
     snackbar: { show: false, text: '', color: 'success' },
@@ -7,11 +8,16 @@ export const globalState = reactive({
 })
 
 export const showMessage = (text, color = 'success') => {
-    globalState.snackbar.text = text
-    globalState.snackbar.color = color
-    globalState.snackbar.show = true
-    // Auto hide after 3 seconds
-    setTimeout(() => {
-        globalState.snackbar.show = false
-    }, 3000)
+    const typeMap = {
+        'success': 'success',
+        'error': 'error',
+        'warning': 'warning',
+        'info': 'info'
+    }
+    const type = typeMap[color] || 'info'
+    
+    Message[type]({
+        content: text,
+        duration: 3000
+    })
 }

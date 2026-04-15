@@ -9,6 +9,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math/rand/v2"
 	"runtime"
 	"strconv"
@@ -196,9 +197,9 @@ func (s *Server) setupRoutes() {
 	// 首页 Dashboard
 	api.Get("/dashboard/summary", s.getDashboardSummary)
 
-	// 系统设置
-	api.Get("/system", s.getSystemConfig)
-	api.Put("/system", s.updateSystemConfig)
+	// ===== 系统设置 =====
+	api.Get("/system/config", s.getSystemConfig)
+	api.Put("/system/config", s.updateSystemConfig)
 
 	// 边缘计算日志
 	api.Get("/edge-compute/logs", s.getEdgeComputeLogs)
@@ -208,38 +209,59 @@ func (s *Server) setupRoutes() {
 	api.Get("/system/network/interfaces", s.getNetworkInterfaces)
 	api.Get("/system/network/routes", s.getRoutes)
 
-	// 第一级：采集通道列表
+	// ===== 采集通道管理 (RESTful 风格) =====
+	// 获取所有通道列表
 	api.Get("/channels", s.getChannels)
+	// 新增通道
 	api.Post("/channels", s.addChannel)
 
-	// 第二级：获取通道详情
+	// 获取单个通道详情
 	api.Get("/channels/:channelId", s.getChannel)
+	// 更新通道
 	api.Put("/channels/:channelId", s.updateChannel)
+	// 删除通道
 	api.Delete("/channels/:channelId", s.removeChannel)
+	// 扫描通道设备
 	api.Post("/channels/:channelId/scan", s.scanChannel)
-	api.Get("/channels/:channelId/metrics", s.getChannelMetrics) // 通道监控指标
-	api.Get("/devices/:deviceId/history", s.getDeviceHistory)    // New history API
+	// 获取通道监控指标
+	api.Get("/channels/:channelId/metrics", s.getChannelMetrics)
+	// 设备历史数据
+	api.Get("/devices/:deviceId/history", s.getDeviceHistory)
 
-	// 第二级：获取通道下的设备列表
+	// ===== 设备管理 (通道下的设备列表) =====
+	// 获取通道下的所有设备
 	api.Get("/channels/:channelId/devices", s.getChannelDevices)
-	api.Post("/channels/:channelId/devices", s.addDevice)       // 新增设备 (支持单个或批量)
-	api.Delete("/channels/:channelId/devices", s.removeDevices) // 批量删除设备
+	// 新增设备（支持单个或批量）
+	api.Post("/channels/:channelId/devices", s.addDevice)
+	// 批量删除设备
+	api.Delete("/channels/:channelId/devices", s.removeDevices)
 
-	// 第三级：获取设备详情
+	// ===== 设备详情管理 =====
+	// 获取单个设备详情
 	api.Get("/channels/:channelId/devices/:deviceId", s.getDevice)
-	api.Put("/channels/:channelId/devices/:deviceId", s.updateDevice)             // 更新设备
-	api.Delete("/channels/:channelId/devices/:deviceId", s.removeDevice)          // 删除设备
-	api.Get("/channels/:channelId/devices/:deviceId/metrics", s.getDeviceMetrics) // 设备监控指标
+	// 更新设备
+	api.Put("/channels/:channelId/devices/:deviceId", s.updateDevice)
+	// 删除设备
+	api.Delete("/channels/:channelId/devices/:deviceId", s.removeDevice)
+	// 获取设备监控指标
+	api.Get("/channels/:channelId/devices/:deviceId/metrics", s.getDeviceMetrics)
 
-	// 第三级：获取设备的点位数据
+	// ===== 点位数据管理 =====
+	// 获取设备的所有点位
 	api.Get("/channels/:channelId/devices/:deviceId/points", s.getDevicePoints)
+	// 新增点位
 	api.Post("/channels/:channelId/devices/:deviceId/points", s.addPoint)
+	// 更新点位
 	api.Put("/channels/:channelId/devices/:deviceId/points/:pointId", s.updatePoint)
+	// 删除单个点位
 	api.Delete("/channels/:channelId/devices/:deviceId/points/:pointId", s.removePoint)
+	// 批量删除点位
 	api.Delete("/channels/:channelId/devices/:deviceId/points", s.removePoints)
-	api.Post("/channels/:channelId/devices/:deviceId/scan", s.scanDevice) // New: Scan points in device
+	// 扫描设备点位
+	api.Post("/channels/:channelId/devices/:deviceId/scan", s.scanDevice)
 
-	// 兼容路径：UI 可能会尝试直接通过设备 ID 访问点位（不带 channelId）
+	// ===== 兼容路径（旧版 API，保留以支持前端） =====
+	// UI 可能会尝试直接通过设备 ID 访问点位（不带 channelId）
 	api.Get("/devices/:deviceId/points", s.getDevicePoints)
 	api.Post("/devices/:deviceId/points", s.getDevicePoints)                                        // 处理一些异常的 POST 行为
 	api.Options("/devices/:deviceId/points", func(c *fiber.Ctx) error { return c.SendStatus(200) }) // 处理 CORS 预检
@@ -248,23 +270,48 @@ func (s *Server) setupRoutes() {
 	api.Get("/channels/:channelId/devices/:deviceId/points/", s.getDevicePoints)
 	api.Get("/devices/:deviceId/points/", s.getDevicePoints)
 
+	// ===== 其他 API =====
 	// 点位调试接口
 	api.Get("/points/:pointId/debug", s.getPointDebug)
 
-	// 兼容：实时值快照（用于前端简化展示）
+	// 实时值快照（用于前端简化展示）
 	api.Get("/values/realtime", s.getRealtimeValues)
 
 	// 写入点位值
 	api.Post("/write", s.writePoint)
 
-	// 北向数据上报配置
-	api.Get("/northbound/config", s.getNorthboundConfig)
-	api.Post("/northbound/mqtt", s.updateMQTTConfig)
-	api.Post("/northbound/http", s.updateHTTPConfig)       // New HTTP Config
-	api.Delete("/northbound/http/:id", s.deleteHTTPConfig) // New HTTP Delete
-	api.Post("/northbound/opcua", s.updateOPCUAConfig)
+	// 北向数据上报配置 (RESTful 风格)
+	api.Get("/northbound/config", s.getNorthboundConfig) // 获取所有北向配置
+
+	// ===== MQTT 配置管理 =====
+	api.Get("/northbound/mqtt", s.getMQTTConfigs)          // 获取所有MQTT配置
+	api.Post("/northbound/mqtt", s.createMQTTConfig)       // 创建MQTT配置
+	api.Get("/northbound/mqtt/:id", s.getMQTTConfig)       // 获取单个MQTT配置
+	api.Put("/northbound/mqtt/:id", s.updateMQTTConfig)    // 更新MQTT配置
+	api.Delete("/northbound/mqtt/:id", s.deleteMQTTConfig) // 删除MQTT配置
+	api.Get("/northbound/mqtt/:id/stats", s.getMQTTStats)  // 获取MQTT统计信息
+
+	// ===== HTTP 配置管理 =====
+	api.Get("/northbound/http", s.getHTTPConfigs)          // 获取所有HTTP配置
+	api.Post("/northbound/http", s.createHTTPConfig)       // 创建HTTP配置
+	api.Get("/northbound/http/:id", s.getHTTPConfig)       // 获取单个HTTP配置
+	api.Put("/northbound/http/:id", s.updateHTTPConfig)    // 更新HTTP配置
+	api.Delete("/northbound/http/:id", s.deleteHTTPConfig) // 删除HTTP配置
+
+	// ===== OPC UA 配置管理 =====
+	api.Get("/northbound/opcua", s.getOPCUAConfigs)       // 获取所有OPC UA配置
+	api.Post("/northbound/opcua", s.createOPCUAConfig)    // 创建OPC UA配置
+	api.Get("/northbound/opcua/:id", s.getOPCUAConfig)    // 获取单个OPC UA配置
+	api.Put("/northbound/opcua/:id", s.updateOPCUAConfig) // 更新OPC UA配置
+	api.Delete("/northbound/opcua/:id", s.deleteOPCUAConfig)
 	api.Get("/northbound/opcua/:id/stats", s.getOPCUAStats)
-	api.Get("/northbound/mqtt/:id/stats", s.getMQTTStats)
+
+	// ===== Sparkplug B 配置管理 =====
+	api.Get("/northbound/sparkplug_b", s.getSparkplugBConfigs)       // 获取所有Sparkplug B配置
+	api.Post("/northbound/sparkplug_b", s.createSparkplugBConfig)    // 创建Sparkplug B配置
+	api.Get("/northbound/sparkplug_b/:id", s.getSparkplugBConfig)    // 获取单个Sparkplug B配置
+	api.Put("/northbound/sparkplug_b/:id", s.updateSparkplugBConfig) // 更新Sparkplug B配置
+	api.Delete("/northbound/sparkplug_b/:id", s.deleteSparkplugBConfig)
 	api.Get("/points", s.getAllPoints)
 
 	// Edge Compute
@@ -446,80 +493,6 @@ func (s *Server) getNorthboundConfig(c *fiber.Ctx) error {
 		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
 	}
 	return c.JSON(s.nbm.GetConfig())
-}
-
-// updateMQTTConfig updates MQTT configuration
-func (s *Server) updateMQTTConfig(c *fiber.Ctx) error {
-	if s.nbm == nil {
-		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
-	}
-
-	var cfg model.MQTTConfig
-	if err := c.BodyParser(&cfg); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
-	}
-	if cfg.ID == "" {
-		cfg.ID = uuid.New().String()
-	}
-
-	if err := s.nbm.UpsertMQTTConfig(cfg); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
-	}
-
-	return c.JSON(cfg)
-}
-
-// updateOPCUAConfig updates OPC UA configuration
-func (s *Server) updateOPCUAConfig(c *fiber.Ctx) error {
-	if s.nbm == nil {
-		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
-	}
-
-	var cfg model.OPCUAConfig
-	if err := c.BodyParser(&cfg); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
-	}
-	if cfg.ID == "" {
-		cfg.ID = uuid.New().String()
-	}
-
-	if err := s.nbm.UpsertOPCUAConfig(cfg); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
-	}
-
-	return c.JSON(cfg)
-}
-
-func (s *Server) upsertSparkplugBConfig(c *fiber.Ctx) error {
-	if s.nbm == nil {
-		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
-	}
-
-	var cfg model.SparkplugBConfig
-	if err := c.BodyParser(&cfg); err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
-	}
-	if cfg.ID == "" {
-		cfg.ID = uuid.New().String()
-	}
-
-	if err := s.nbm.UpsertSparkplugBConfig(cfg); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
-	}
-
-	return c.JSON(cfg)
-}
-
-func (s *Server) deleteSparkplugBConfig(c *fiber.Ctx) error {
-	if s.nbm == nil {
-		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
-	}
-	id := c.Params("id")
-	if err := s.nbm.DeleteSparkplugBConfig(id); err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
-	}
-
-	return c.SendStatus(200)
 }
 
 // ===== Handler 方法 =====
@@ -1223,24 +1196,6 @@ func (s *Server) handleLogDownload(c *fiber.Ctx) error {
 	return c.Download("logs/gateway.log", "gateway.log")
 }
 
-func (s *Server) getOPCUAStats(c *fiber.Ctx) error {
-	id := c.Params("id")
-	stats, err := s.nbm.GetOPCUAStats(id)
-	if err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
-	}
-	return c.JSON(stats)
-}
-
-func (s *Server) getMQTTStats(c *fiber.Ctx) error {
-	id := c.Params("id")
-	stats, err := s.nbm.GetMQTTStats(id)
-	if err != nil {
-		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
-	}
-	return c.JSON(stats)
-}
-
 type randomWriteRequest struct {
 	ChannelID       string   `json:"channel_id"`
 	DeviceIDs       []string `json:"device_ids"`
@@ -1349,4 +1304,327 @@ func (s *Server) stopRandomWrite(c *fiber.Ctx) error {
 	}
 	s.randomWriteRunning = false
 	return c.JSON(fiber.Map{"status": "stopping"})
+}
+
+// ===== 北向 MQTT 配置管理 =====
+
+// getMQTTConfigs 获取所有MQTT配置
+func (s *Server) getMQTTConfigs(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	configs := s.nbm.GetConfig().MQTT
+	return c.JSON(configs)
+}
+
+// getMQTTConfig 获取单个MQTT配置
+func (s *Server) getMQTTConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	config := s.nbm.GetConfig().MQTT
+	for _, cfg := range config {
+		if cfg.ID == id {
+			return c.JSON(cfg)
+		}
+	}
+	return c.Status(404).JSON(fiber.Map{"error": "MQTT config not found"})
+}
+
+// createMQTTConfig 创建MQTT配置
+func (s *Server) createMQTTConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	var cfg model.MQTTConfig
+	if err := c.BodyParser(&cfg); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	if cfg.ID == "" {
+		cfg.ID = uuid.New().String()
+	}
+
+	// 调用 NorthboundManager 的方法（内部会保存到数据库）
+	if err := s.nbm.UpsertMQTTConfig(cfg); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.JSON(cfg)
+}
+
+// updateMQTTConfig 更新MQTT配置
+func (s *Server) updateMQTTConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	var cfg model.MQTTConfig
+	if err := c.BodyParser(&cfg); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	cfg.ID = id
+	if err := s.nbm.UpsertMQTTConfig(cfg); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(cfg)
+}
+
+// deleteMQTTConfig 删除MQTT配置
+func (s *Server) deleteMQTTConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	if err := s.nbm.DeleteMQTTConfig(id); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.SendStatus(200)
+}
+
+// getMQTTStats 获取MQTT统计信息
+func (s *Server) getMQTTStats(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	stats, err := s.nbm.GetMQTTStats(id)
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(stats)
+}
+
+// ===== 北向 HTTP 配置管理 =====
+
+// getHTTPConfigs 获取所有HTTP配置
+func (s *Server) getHTTPConfigs(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	configs := s.nbm.GetConfig().HTTP
+	return c.JSON(configs)
+}
+
+// getHTTPConfig 获取单个HTTP配置
+func (s *Server) getHTTPConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	config := s.nbm.GetConfig().HTTP
+	for _, cfg := range config {
+		if cfg.ID == id {
+			return c.JSON(cfg)
+		}
+	}
+	return c.Status(404).JSON(fiber.Map{"error": "HTTP config not found"})
+}
+
+// createHTTPConfig 创建HTTP配置
+func (s *Server) createHTTPConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	var cfg model.HTTPConfig
+	if err := c.BodyParser(&cfg); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	if cfg.ID == "" {
+		cfg.ID = uuid.New().String()
+	}
+	if err := s.nbm.UpsertHTTPConfig(cfg); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(cfg)
+}
+
+// updateHTTPConfig 更新HTTP配置
+func (s *Server) updateHTTPConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	var cfg model.HTTPConfig
+	if err := c.BodyParser(&cfg); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	cfg.ID = id
+	if err := s.nbm.UpsertHTTPConfig(cfg); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(cfg)
+}
+
+// deleteHTTPConfig 删除HTTP配置
+func (s *Server) deleteHTTPConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	if err := s.nbm.DeleteHTTPConfig(id); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.SendStatus(200)
+}
+
+// ===== 北向 OPC UA 配置管理 =====
+
+// getOPCUAConfigs 获取所有OPC UA配置
+func (s *Server) getOPCUAConfigs(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	configs := s.nbm.GetConfig().OPCUA
+	return c.JSON(configs)
+}
+
+// getOPCUAConfig 获取单个OPC UA配置
+func (s *Server) getOPCUAConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	config := s.nbm.GetConfig().OPCUA
+	for _, cfg := range config {
+		if cfg.ID == id {
+			return c.JSON(cfg)
+		}
+	}
+	return c.Status(404).JSON(fiber.Map{"error": "OPC UA config not found"})
+}
+
+// createOPCUAConfig 创建OPC UA配置
+func (s *Server) createOPCUAConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	var cfg model.OPCUAConfig
+	if err := c.BodyParser(&cfg); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	if cfg.ID == "" {
+		cfg.ID = uuid.New().String()
+	}
+	if err := s.nbm.UpsertOPCUAConfig(cfg); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(cfg)
+}
+
+// updateOPCUAConfig 更新OPC UA配置
+func (s *Server) updateOPCUAConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	var cfg model.OPCUAConfig
+	if err := c.BodyParser(&cfg); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	cfg.ID = id
+	if err := s.nbm.UpsertOPCUAConfig(cfg); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(cfg)
+}
+
+// deleteOPCUAConfig 删除OPC UA配置
+func (s *Server) deleteOPCUAConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	if err := s.nbm.DeleteOPCUAConfig(id); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.SendStatus(200)
+}
+
+// getOPCUAStats 获取OPC UA统计信息
+func (s *Server) getOPCUAStats(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	stats, err := s.nbm.GetOPCUAStats(id)
+	if err != nil {
+		return c.Status(404).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(stats)
+}
+
+// ===== 北向 Sparkplug B 配置管理 =====
+
+// getSparkplugBConfigs 获取所有Sparkplug B配置
+func (s *Server) getSparkplugBConfigs(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	configs := s.nbm.GetConfig().SparkplugB
+	return c.JSON(configs)
+}
+
+// getSparkplugBConfig 获取单个Sparkplug B配置
+func (s *Server) getSparkplugBConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	config := s.nbm.GetConfig().SparkplugB
+	for _, cfg := range config {
+		if cfg.ID == id {
+			return c.JSON(cfg)
+		}
+	}
+	return c.Status(404).JSON(fiber.Map{"error": "Sparkplug B config not found"})
+}
+
+// createSparkplugBConfig 创建Sparkplug B配置
+func (s *Server) createSparkplugBConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	var cfg model.SparkplugBConfig
+	if err := c.BodyParser(&cfg); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	if cfg.ID == "" {
+		cfg.ID = uuid.New().String()
+	}
+	if err := s.nbm.UpsertSparkplugBConfig(cfg); err != nil {
+		//打印错误信息
+		log.Println("error:", err)
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(cfg)
+}
+
+// updateSparkplugBConfig 更新Sparkplug B配置
+func (s *Server) updateSparkplugBConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	var cfg model.SparkplugBConfig
+	if err := c.BodyParser(&cfg); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	cfg.ID = id
+	if err := s.nbm.UpsertSparkplugBConfig(cfg); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(cfg)
+}
+
+// deleteSparkplugBConfig 删除Sparkplug B配置
+func (s *Server) deleteSparkplugBConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	if err := s.nbm.DeleteSparkplugBConfig(id); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.SendStatus(200)
 }

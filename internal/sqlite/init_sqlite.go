@@ -202,7 +202,134 @@ func CreateSQLiteDB() {
 	}
 	log.Println("data_history 表创建/验证成功")
 
-	// 4.7 创建索引以提升查询性能
+	// 4.7 创建北向MQTT配置表 (northbound_mqtt)
+	createNorthboundMQTTTableSQL := `
+	CREATE TABLE IF NOT EXISTS northbound_mqtt (
+		id TEXT PRIMARY KEY NOT NULL,
+		name TEXT NOT NULL,
+		enable BOOLEAN NOT NULL DEFAULT 0,
+		broker TEXT NOT NULL,
+		client_id TEXT NOT NULL,
+		topic TEXT NOT NULL,
+		subscribe_topic TEXT,
+		status_topic TEXT,
+		lwt_topic TEXT,
+		device_status_topic TEXT,
+		device_lifecycle_topic TEXT,
+		online_payload TEXT DEFAULT 'online',
+		offline_payload TEXT DEFAULT 'offline',
+		lwt_payload TEXT DEFAULT 'offline',
+		ignore_offline_data BOOLEAN DEFAULT 0,
+		write_response_topic TEXT,
+		username TEXT,
+		password TEXT,
+		cache_enable BOOLEAN DEFAULT 0,
+		cache_max_count INTEGER DEFAULT 1000,
+		cache_flush_interval TEXT DEFAULT '1m',
+		devices_config TEXT, -- JSON格式的设备发布配置
+		create_time TEXT DEFAULT (datetime('now')),
+		update_time TEXT DEFAULT (datetime('now'))
+	);
+	`
+	_, err = db.ExecContext(context.Background(), createNorthboundMQTTTableSQL)
+	if err != nil {
+		log.Fatalf("创建northbound_mqtt表失败: %v", err)
+	}
+	log.Println("northbound_mqtt 表创建/验证成功")
+
+	// 4.8 创建北向HTTP配置表 (northbound_http)
+	createNorthboundHTTPTableSQL := `
+	CREATE TABLE IF NOT EXISTS northbound_http (
+		id TEXT PRIMARY KEY NOT NULL,
+		name TEXT NOT NULL,
+		enable BOOLEAN NOT NULL DEFAULT 0,
+		url TEXT NOT NULL,
+		method TEXT DEFAULT 'POST',
+		headers TEXT, -- JSON格式的HTTP头
+		auth_type TEXT DEFAULT 'None', -- None, Basic, Bearer, APIKey
+		username TEXT,
+		password TEXT,
+		token TEXT,
+		api_key_name TEXT,
+		api_key_value TEXT,
+		data_endpoint TEXT,
+		device_event_endpoint TEXT,
+		cache_enable BOOLEAN DEFAULT 0,
+		cache_max_count INTEGER DEFAULT 1000,
+		cache_flush_interval TEXT DEFAULT '1m',
+		devices_config TEXT, -- JSON格式的设备启用配置
+		create_time TEXT DEFAULT (datetime('now')),
+		update_time TEXT DEFAULT (datetime('now'))
+	);
+	`
+	_, err = db.ExecContext(context.Background(), createNorthboundHTTPTableSQL)
+	if err != nil {
+		log.Fatalf("创建northbound_http表失败: %v", err)
+	}
+	log.Println("northbound_http 表创建/验证成功")
+
+	// 4.9 创建北向OPC UA配置表 (northbound_opcua)
+	createNorthboundOPCUATableSQL := `
+	CREATE TABLE IF NOT EXISTS northbound_opcua (
+		id TEXT PRIMARY KEY NOT NULL,
+		name TEXT NOT NULL,
+		enable BOOLEAN NOT NULL DEFAULT 0,
+		port INTEGER DEFAULT 4840,
+		endpoint TEXT,
+		security_policy TEXT DEFAULT 'None',
+		security_mode TEXT DEFAULT 'None',
+		trusted_cert_path TEXT,
+		auth_methods TEXT, -- JSON格式的认证方法列表
+		users_config TEXT, -- JSON格式的用户配置
+		cert_file TEXT,
+		key_file TEXT,
+		devices_config TEXT, -- JSON格式的设备启用配置
+		create_time TEXT DEFAULT (datetime('now')),
+		update_time TEXT DEFAULT (datetime('now'))
+	);
+	`
+	_, err = db.ExecContext(context.Background(), createNorthboundOPCUATableSQL)
+	if err != nil {
+		log.Fatalf("创建northbound_opcua表失败: %v", err)
+	}
+	log.Println("northbound_opcua 表创建/验证成功")
+
+	// 4.10 创建北向Sparkplug B配置表 (northbound_sparkplug_b)
+	createNorthboundSparkplugBTableSQL := `
+	CREATE TABLE IF NOT EXISTS northbound_sparkplug_b (
+		id TEXT PRIMARY KEY NOT NULL,
+		name TEXT NOT NULL,
+		enable BOOLEAN NOT NULL DEFAULT 0,
+		client_id TEXT NOT NULL,
+		group_id TEXT NOT NULL,
+		node_id TEXT NOT NULL,
+		enable_alias BOOLEAN DEFAULT 0,
+		group_path BOOLEAN DEFAULT 0,
+		offline_cache BOOLEAN DEFAULT 0,
+		cache_mem_size INTEGER DEFAULT 1000,
+		cache_disk_size INTEGER DEFAULT 10000,
+		cache_resend_int INTEGER DEFAULT 60,
+		broker TEXT NOT NULL,
+		port INTEGER DEFAULT 1883,
+		username TEXT,
+		password TEXT,
+		ssl BOOLEAN DEFAULT 0,
+		ca_cert TEXT,
+		client_cert TEXT,
+		client_key TEXT,
+		key_password TEXT,
+		devices_config TEXT, -- JSON格式的设备启用配置
+		create_time TEXT DEFAULT (datetime('now')),
+		update_time TEXT DEFAULT (datetime('now'))
+	);
+	`
+	_, err = db.ExecContext(context.Background(), createNorthboundSparkplugBTableSQL)
+	if err != nil {
+		log.Fatalf("创建northbound_sparkplug_b表失败: %v", err)
+	}
+	log.Println("northbound_sparkplug_b 表创建/验证成功")
+
+	// 5.0 创建索引以提升查询性能
 	createIndexesSQL := []string{
 		`CREATE INDEX IF NOT EXISTS idx_devices_channel_id ON devices(channel_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_points_device_id ON points(device_id)`,
@@ -212,6 +339,11 @@ func CreateSQLiteDB() {
 		`CREATE INDEX IF NOT EXISTS idx_data_history_point_id ON data_history(point_id, device_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_data_history_timestamp ON data_history(timestamp)`,
 		`CREATE INDEX IF NOT EXISTS idx_data_history_channel_device ON data_history(channel_id, device_id, timestamp)`,
+		// 北向配置索引
+		`CREATE INDEX IF NOT EXISTS idx_northbound_mqtt_enable ON northbound_mqtt(enable)`,
+		`CREATE INDEX IF NOT EXISTS idx_northbound_http_enable ON northbound_http(enable)`,
+		`CREATE INDEX IF NOT EXISTS idx_northbound_opcua_enable ON northbound_opcua(enable)`,
+		`CREATE INDEX IF NOT EXISTS idx_northbound_sparkplug_b_enable ON northbound_sparkplug_b(enable)`,
 	}
 	for _, idxSQL := range createIndexesSQL {
 		_, err = db.ExecContext(context.Background(), idxSQL)
