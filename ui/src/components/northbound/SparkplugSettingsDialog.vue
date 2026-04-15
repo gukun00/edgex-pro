@@ -1,23 +1,15 @@
 <template>
-  <a-modal 
-    v-model:visible="visible" 
-    title="Sparkplug B 导出通道配置" 
-    :width="1000" 
-    @ok="saveSettings" 
-    :ok-loading="loading" 
-    unmount-on-close
-    :footer="true"
-    :mask-closable="false"
-    class="industrial-modal"
-  >
+  <a-modal v-model:visible="visible" title="Sparkplug B 导出通道配置" :width="1000" @ok="saveSettings" :ok-loading="loading"
+    unmount-on-close :footer="true" :mask-closable="false" class="industrial-modal">
     <a-tabs v-model:active-key="activeTab" type="line" class="industrial-tabs">
       <a-tab-pane key="basic">
         <template #title><icon-settings /> 基本配置</template>
-        <a-form :model="form" layout="horizontal" :label-col-props="{ span: 5 }" :wrapper-col-props="{ span: 19 }" class="industrial-form">
+        <a-form :model="form" layout="horizontal" :label-col-props="{ span: 5 }" :wrapper-col-props="{ span: 19 }"
+          class="industrial-form">
           <a-form-item label="通道名称" required>
             <a-input v-model="form.name" placeholder="例如: 工厂 Sparkplug B 网关" />
           </a-form-item>
-          
+
           <a-form-item label="启用状态">
             <a-switch v-model="form.enable" type="round" />
           </a-form-item>
@@ -34,7 +26,7 @@
               </a-form-item>
             </a-col>
           </a-row>
-          
+
           <a-row :gutter="16">
             <a-col :span="12">
               <a-form-item label="Client ID" required>
@@ -47,7 +39,7 @@
               </a-form-item>
             </a-col>
           </a-row>
-          
+
           <a-row :gutter="16">
             <a-col :span="12">
               <a-form-item label="Node ID" required>
@@ -55,12 +47,12 @@
               </a-form-item>
             </a-col>
             <a-col :span="12">
-              <a-form-item label="启用 Group Path">
+              <a-form-item label="Group Path">
                 <a-switch v-model="form.group_path" />
               </a-form-item>
             </a-col>
           </a-row>
-          
+
           <a-form-item label="启用别名">
             <a-switch v-model="form.enable_alias" />
           </a-form-item>
@@ -69,22 +61,25 @@
 
       <a-tab-pane key="cache">
         <template #title><icon-cloud /> 缓存配置</template>
-        <a-form :model="form" layout="horizontal" :label-col-props="{ span: 5 }" :wrapper-col-props="{ span: 19 }" class="industrial-form">
-          <a-form-item label="启用离线缓存">
-            <a-switch v-model="form.offline_cache" />
-          </a-form-item>
+        <a-form :model="form" layout="horizontal" 
+          class="industrial-form">
+          <a-row :gutter="24">
+            <a-form-item label="启用离线缓存">
+              <a-switch v-model="form.offline_cache" />
+            </a-form-item>
+          </a-row>
           <a-row :gutter="16" v-if="form.offline_cache">
-            <a-col :span="8">
+            <a-col :span="12">
               <a-form-item label="内存缓存 (MB)">
                 <a-input-number v-model="form.cache_mem_size" :min="1" />
               </a-form-item>
             </a-col>
-            <a-col :span="8">
+            <a-col :span="12">
               <a-form-item label="磁盘缓存 (MB)">
                 <a-input-number v-model="form.cache_disk_size" :min="1" />
               </a-form-item>
             </a-col>
-            <a-col :span="8">
+            <a-col :span="12">
               <a-form-item label="重发间隔 (ms)">
                 <a-input-number v-model="form.cache_resend_int" :min="100" />
               </a-form-item>
@@ -95,7 +90,8 @@
 
       <a-tab-pane key="security">
         <template #title><icon-lock /> 安全配置</template>
-        <a-form :model="form" layout="horizontal" :label-col-props="{ span: 5 }" :wrapper-col-props="{ span: 19 }" class="industrial-form">
+        <a-form :model="form" layout="horizontal" :label-col-props="{ span: 5 }" :wrapper-col-props="{ span: 19 }"
+          class="industrial-form">
           <a-row :gutter="16">
             <a-col :span="12">
               <a-form-item label="用户名">
@@ -117,10 +113,12 @@
               <a-textarea v-model="form.ca_cert" :auto-size="{ minRows: 3 }" placeholder="PEM 格式" class="mono-text" />
             </a-form-item>
             <a-form-item label="客户端证书">
-              <a-textarea v-model="form.client_cert" :auto-size="{ minRows: 3 }" placeholder="PEM 格式" class="mono-text" />
+              <a-textarea v-model="form.client_cert" :auto-size="{ minRows: 3 }" placeholder="PEM 格式"
+                class="mono-text" />
             </a-form-item>
             <a-form-item label="客户端密钥">
-              <a-textarea v-model="form.client_key" :auto-size="{ minRows: 3 }" placeholder="PEM 格式" class="mono-text" />
+              <a-textarea v-model="form.client_key" :auto-size="{ minRows: 3 }" placeholder="PEM 格式"
+                class="mono-text" />
             </a-form-item>
             <a-form-item label="密钥密码">
               <a-input-password v-model="form.key_password" />
@@ -132,14 +130,8 @@
       <a-tab-pane key="subscription">
         <template #title><icon-scan /> 数据订阅</template>
         <div class="table-container">
-          <a-table 
-            :columns="deviceColumns" 
-            :data="deviceTableData" 
-            size="small" 
-            :bordered="{ wrapper: true, cell: true }" 
-            :pagination="false"
-            class="industrial-table-inline"
-          >
+          <a-table :columns="deviceColumns" :data="deviceTableData" size="small"
+            :bordered="{ wrapper: true, cell: true }" :pagination="false" class="industrial-table-inline">
             <template #enable="{ record }">
               <a-switch v-model="record._enable" size="small" @change="updateDeviceEnable(record)" />
             </template>
@@ -280,7 +272,8 @@ const saveSettings = async () => {
 .industrial-form :deep(.arco-textarea),
 .industrial-form :deep(.arco-select-view),
 .industrial-form :deep(.arco-input-number) {
-  border-radius: 0; /* 直角设计 */
+  border-radius: 0;
+  /* 直角设计 */
   background-color: #fcfcfc;
   border-color: #e5e7eb;
 }

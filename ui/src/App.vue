@@ -208,9 +208,6 @@ onMounted(() => {
             console.error('Failed to restore user info', e)
         }
     }
-    // Test showMessage function
-    console.log('Testing showMessage function')
-    showMessage('测试提示信息', 'success')
 })
 
 onUnmounted(() => {
