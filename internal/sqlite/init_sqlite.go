@@ -329,6 +329,33 @@ func CreateSQLiteDB() {
 	}
 	log.Println("northbound_sparkplug_b 表创建/验证成功")
 
+	// 4.11 创建北向TDengine配置表 (northbound_tdengine)
+	createNorthboundTDengineTableSQL := `
+	CREATE TABLE IF NOT EXISTS northbound_tdengine (
+		id TEXT PRIMARY KEY NOT NULL,
+		name TEXT NOT NULL,
+		enable BOOLEAN NOT NULL DEFAULT 0,
+		host TEXT NOT NULL,
+		port INTEGER DEFAULT 6041,
+		username TEXT NOT NULL,
+		password TEXT NOT NULL,
+		database TEXT NOT NULL,
+		super_table TEXT NOT NULL,
+		table_prefix TEXT,
+		batch_size INTEGER DEFAULT 100,
+		flush_interval TEXT DEFAULT '5s',
+		max_retries INTEGER DEFAULT 3,
+		devices_config TEXT, -- JSON格式的设备启用配置
+		create_time TEXT DEFAULT (datetime('now')),
+		update_time TEXT DEFAULT (datetime('now'))
+	);
+	`
+	_, err = db.ExecContext(context.Background(), createNorthboundTDengineTableSQL)
+	if err != nil {
+		log.Fatalf("创建northbound_tdengine表失败: %v", err)
+	}
+	log.Println("northbound_tdengine 表创建/验证成功")
+
 	// 5.0 创建索引以提升查询性能
 	createIndexesSQL := []string{
 		`CREATE INDEX IF NOT EXISTS idx_devices_channel_id ON devices(channel_id)`,
@@ -344,6 +371,7 @@ func CreateSQLiteDB() {
 		`CREATE INDEX IF NOT EXISTS idx_northbound_http_enable ON northbound_http(enable)`,
 		`CREATE INDEX IF NOT EXISTS idx_northbound_opcua_enable ON northbound_opcua(enable)`,
 		`CREATE INDEX IF NOT EXISTS idx_northbound_sparkplug_b_enable ON northbound_sparkplug_b(enable)`,
+		`CREATE INDEX IF NOT EXISTS idx_northbound_tdengine_enable ON northbound_tdengine(enable)`,
 	}
 	for _, idxSQL := range createIndexesSQL {
 		_, err = db.ExecContext(context.Background(), idxSQL)

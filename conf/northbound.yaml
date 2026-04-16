@@ -167,3 +167,4 @@ sparkplug_b:
       client_key: ""
       key_password: ""
       devices: {}
+tdengine: []

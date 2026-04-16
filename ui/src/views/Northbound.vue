@@ -31,6 +31,7 @@
         <a-option value="http">HTTP</a-option>
         <a-option value="opcua">OPC UA</a-option>
         <a-option value="sparkplug_b">Sparkplug B</a-option>
+        <a-option value="tdengine">TDengine</a-option>
       </a-select>
       <a-button type="primary" @click="applyFilters">
         <template #icon>
@@ -88,6 +89,13 @@
           @delete="deleteProtocol"
         />
       </div>
+      <div v-if="filteredConfig.tdengine && filteredConfig.tdengine.length > 0" class="channel-item">
+        <NorthboundTdengine
+          :items="filteredConfig.tdengine"
+          @settings="openTdengineSettings"
+          @delete="deleteProtocol"
+        />
+      </div>
     </div>
 
     <a-modal v-model:visible="addDialogVisible" title="选择上行协议" :width="480" :footer="false" unmount-on-close>
@@ -110,6 +118,11 @@
         <a-list-item @click="addProtocol('opcua')" style="cursor: pointer">
           <a-list-item-meta title="OPC UA 服务端" description="OPC UA Server，供 SCADA/MES 采集">
             <template #avatar><icon-storage :size="24" style="color: #722ed1" /></template>
+          </a-list-item-meta>
+        </a-list-item>
+        <a-list-item @click="addProtocol('tdengine')" style="cursor: pointer">
+          <a-list-item-meta title="TDengine 时序数据库" description="将数据上报到 TDengine 时序数据库">
+            <template #avatar><icon-apps :size="24" style="color: #f97316" /></template>
           </a-list-item-meta>
         </a-list-item>
       </a-list>
@@ -139,6 +152,13 @@
     <SparkplugSettingsDialog
       v-model="sparkplugDialogVisible"
       :config="sparkplugEditConfig"
+      :all-devices="allDevices"
+      @saved="fetchConfig"
+    />
+
+    <TdengineSettingsDialog
+      v-model="tdengineDialogVisible"
+      :config="tdengineEditConfig"
       :all-devices="allDevices"
       @saved="fetchConfig"
     />
@@ -175,7 +195,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { IconPlus, IconCloud, IconUpload, IconSwap, IconStorage, IconSearch } from '@arco-design/web-vue/es/icon'
+import { IconPlus, IconCloud, IconUpload, IconSwap, IconStorage, IconSearch, IconApps } from '@arco-design/web-vue/es/icon'
 import { Modal } from '@arco-design/web-vue'
 import { showMessage } from '@/composables/useGlobalState'
 import request from '@/utils/request'
@@ -184,16 +204,18 @@ import NorthboundMqtt from '@/components/northbound/NorthboundMqtt.vue'
 import NorthboundHttp from '@/components/northbound/NorthboundHttp.vue'
 import NorthboundOpcua from '@/components/northbound/NorthboundOpcua.vue'
 import NorthboundSparkplug from '@/components/northbound/NorthboundSparkplug.vue'
+import NorthboundTdengine from '@/components/northbound/NorthboundTdengine.vue'
 import MqttSettingsDialog from '@/components/northbound/MqttSettingsDialog.vue'
 import HttpSettingsDialog from '@/components/northbound/HttpSettingsDialog.vue'
 import OpcuaSettingsDialog from '@/components/northbound/OpcuaSettingsDialog.vue'
 import SparkplugSettingsDialog from '@/components/northbound/SparkplugSettingsDialog.vue'
+import TdengineSettingsDialog from '@/components/northbound/TdengineSettingsDialog.vue'
 import MqttHelpDialog from '@/components/northbound/MqttHelpDialog.vue'
 import OpcuaHelpDialog from '@/components/northbound/OpcuaHelpDialog.vue'
 import StatsDialog from '@/components/northbound/StatsDialog.vue'
 
 const loading = ref(false)
-const config = ref({ mqtt: [], http: [], opcua: [], sparkplug_b: [], status: {} })
+const config = ref({ mqtt: [], http: [], opcua: [], sparkplug_b: [], tdengine: [], status: {} })
 const allDevices = ref([])
 
 // 搜索和筛选
@@ -227,6 +249,7 @@ const filteredConfig = computed(() => {
     http: filterItems(config.value.http, 'http'),
     opcua: filterItems(config.value.opcua, 'opcua'),
     sparkplug_b: filterItems(config.value.sparkplug_b, 'sparkplug_b'),
+    tdengine: filterItems(config.value.tdengine, 'tdengine'),
     status: config.value.status
   }
 })
@@ -249,7 +272,8 @@ const hasNoChannels = computed(() => {
   return (!c.mqtt || c.mqtt.length === 0) &&
     (!c.http || c.http.length === 0) &&
     (!c.opcua || c.opcua.length === 0) &&
-    (!c.sparkplug_b || c.sparkplug_b.length === 0)
+    (!c.sparkplug_b || c.sparkplug_b.length === 0) &&
+    (!c.tdengine || c.tdengine.length === 0)
 })
 
 const addDialogVisible = ref(false)
@@ -258,11 +282,13 @@ const mqttDialogVisible = ref(false)
 const httpDialogVisible = ref(false)
 const opcuaDialogVisible = ref(false)
 const sparkplugDialogVisible = ref(false)
+const tdengineDialogVisible = ref(false)
 
 const mqttEditConfig = ref(null)
 const httpEditConfig = ref(null)
 const opcuaEditConfig = ref(null)
 const sparkplugEditConfig = ref(null)
+const tdengineEditConfig = ref(null)
 
 const mqttHelpVisible = ref(false)
 const mqttHelpData = ref({ topic: '', subscribe_topic: '', write_response_topic: '', status_topic: '', online_payload: '', offline_payload: '' })
@@ -285,6 +311,7 @@ const fetchConfig = async () => {
       http: data.http || [],
       opcua: data.opcua || [],
       sparkplug_b: data.sparkplug_b || [],
+      tdengine: data.tdengine || [],
       status: data.status || {}
     }
   } catch (e) {
@@ -314,6 +341,7 @@ const addProtocol = (type) => {
   else if (type === 'http') openHttpSettings(null)
   else if (type === 'sparkplug_b') openSparkplugBSettings(null)
   else if (type === 'opcua') openOpcuaSettings(null)
+  else if (type === 'tdengine') openTdengineSettings(null)
 }
 
 const openMqttSettings = async (item) => {
@@ -338,6 +366,12 @@ const openSparkplugBSettings = async (item) => {
   await fetchAllDevices()
   sparkplugEditConfig.value = item ? JSON.parse(JSON.stringify(item)) : null
   sparkplugDialogVisible.value = true
+}
+
+const openTdengineSettings = async (item) => {
+  await fetchAllDevices()
+  tdengineEditConfig.value = item ? JSON.parse(JSON.stringify(item)) : null
+  tdengineDialogVisible.value = true
 }
 
 const openMqttHelp = (item) => {

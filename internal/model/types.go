@@ -325,6 +325,7 @@ type NorthboundConfig struct {
 	HTTP       []HTTPConfig       `json:"http" yaml:"http"`
 	OPCUA      []OPCUAConfig      `json:"opcua" yaml:"opcua"`
 	SparkplugB []SparkplugBConfig `json:"sparkplug_b" yaml:"sparkplug_b"`
+	TDengine   []TDengineConfig   `json:"tdengine" yaml:"tdengine"`
 	Status     map[string]int     `json:"status,omitempty" yaml:"-"`
 }
 
@@ -424,6 +425,23 @@ type SparkplugBConfig struct {
 	ClientKey      string          `json:"client_key" yaml:"client_key"`
 	KeyPassword    string          `json:"key_password" yaml:"key_password"`
 	Devices        map[string]bool `json:"devices" yaml:"devices"` // Key: DeviceID, Value: Enable
+}
+
+type TDengineConfig struct {
+	ID            string          `json:"id" yaml:"id"`
+	Name          string          `json:"name" yaml:"name"`
+	Enable        bool            `json:"enable" yaml:"enable"`
+	Host          string          `json:"host" yaml:"host"` // TDengine host
+	Port          int             `json:"port" yaml:"port"` // Port (default 6041)
+	Username      string          `json:"username" yaml:"username"`
+	Password      string          `json:"password" yaml:"password"`
+	Database      string          `json:"database" yaml:"database"`             // Database name
+	SuperTable    string          `json:"super_table" yaml:"super_table"`       // Super table name
+	TablePrefix   string          `json:"table_prefix" yaml:"table_prefix"`     // Sub-table prefix
+	BatchSize     int             `json:"batch_size" yaml:"batch_size"`         // Batch size (default 100)
+	FlushInterval string          `json:"flush_interval" yaml:"flush_interval"` // Flush interval (default "5s")
+	MaxRetries    int             `json:"max_retries" yaml:"max_retries"`       // Max retry count
+	Devices       map[string]bool `json:"devices" yaml:"devices"`               // Key: DeviceID, Value: Enable
 }
 
 // EdgeRule represents an edge computing rule

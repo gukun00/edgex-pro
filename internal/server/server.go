@@ -312,6 +312,14 @@ func (s *Server) setupRoutes() {
 	api.Get("/northbound/sparkplug_b/:id", s.getSparkplugBConfig)    // 获取单个Sparkplug B配置
 	api.Put("/northbound/sparkplug_b/:id", s.updateSparkplugBConfig) // 更新Sparkplug B配置
 	api.Delete("/northbound/sparkplug_b/:id", s.deleteSparkplugBConfig)
+
+	// ===== TDengine 配置管理 =====
+	api.Get("/northbound/tdengine", s.getTDengineConfigs)       // 获取所有TDengine配置
+	api.Post("/northbound/tdengine", s.createTDengineConfig)    // 创建TDengine配置
+	api.Get("/northbound/tdengine/:id", s.getTDengineConfig)    // 获取单个TDengine配置
+	api.Put("/northbound/tdengine/:id", s.updateTDengineConfig) // 更新TDengine配置
+	api.Delete("/northbound/tdengine/:id", s.deleteTDengineConfig)
+
 	api.Get("/points", s.getAllPoints)
 
 	// Edge Compute
@@ -1624,6 +1632,80 @@ func (s *Server) deleteSparkplugBConfig(c *fiber.Ctx) error {
 	}
 	id := c.Params("id")
 	if err := s.nbm.DeleteSparkplugBConfig(id); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.SendStatus(200)
+}
+
+// ===== 北向 TDengine 配置管理 =====
+
+// getTDengineConfigs 获取所有TDengine配置
+func (s *Server) getTDengineConfigs(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	configs := s.nbm.GetConfig().TDengine
+	return c.JSON(configs)
+}
+
+// getTDengineConfig 获取单个TDengine配置
+func (s *Server) getTDengineConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	config := s.nbm.GetConfig().TDengine
+	for _, cfg := range config {
+		if cfg.ID == id {
+			return c.JSON(cfg)
+		}
+	}
+	return c.Status(404).JSON(fiber.Map{"error": "TDengine config not found"})
+}
+
+// createTDengineConfig 创建TDengine配置
+func (s *Server) createTDengineConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	var cfg model.TDengineConfig
+	if err := c.BodyParser(&cfg); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	if cfg.ID == "" {
+		cfg.ID = uuid.New().String()
+	}
+	if err := s.nbm.UpsertTDengineConfig(cfg); err != nil {
+		log.Println("error:", err)
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(cfg)
+}
+
+// updateTDengineConfig 更新TDengine配置
+func (s *Server) updateTDengineConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	var cfg model.TDengineConfig
+	if err := c.BodyParser(&cfg); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
+	}
+	cfg.ID = id
+	if err := s.nbm.UpsertTDengineConfig(cfg); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.JSON(cfg)
+}
+
+// deleteTDengineConfig 删除TDengine配置
+func (s *Server) deleteTDengineConfig(c *fiber.Ctx) error {
+	if s.nbm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Northbound manager not initialized"})
+	}
+	id := c.Params("id")
+	if err := s.nbm.DeleteTDengineConfig(id); err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}
 	return c.SendStatus(200)

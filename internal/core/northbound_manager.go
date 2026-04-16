@@ -7,6 +7,7 @@ import (
 	"edge-gateway/internal/northbound/mqtt"
 	"edge-gateway/internal/northbound/opcua"
 	"edge-gateway/internal/northbound/sparkplugb"
+	"edge-gateway/internal/northbound/tdengine"
 	"edge-gateway/internal/sqlite"
 	"edge-gateway/internal/storage"
 	"fmt"
@@ -28,6 +29,7 @@ type NorthboundManager struct {
 	httpClients      map[string]*http.Client
 	opcuaServers     map[string]*opcua.Server
 	sparkplugClients map[string]*sparkplugb.Client
+	tdengineClients  map[string]*tdengine.Client
 	pipeline         *DataPipeline
 	sb               model.SouthboundManager
 	cm               *ChannelManager // Reference to ChannelManager for device lookups
@@ -41,6 +43,7 @@ type NorthboundManager struct {
 	httpRepo       sqlite.NorthboundHTTPRepository
 	opcuaRepo      sqlite.NorthboundOPCUARepository
 	sparkplugbRepo sqlite.NorthboundSparkplugBRepository
+	tdengineRepo   sqlite.NorthboundTDengineRepository
 }
 
 func NewNorthboundManager(cfg model.NorthboundConfig, pipeline *DataPipeline, sb model.SouthboundManager, s *storage.Storage) *NorthboundManager {
@@ -51,6 +54,7 @@ func NewNorthboundManager(cfg model.NorthboundConfig, pipeline *DataPipeline, sb
 	httpRepo, _ := sqlite.NewNorthboundHTTPRepository()
 	opcuaRepo, _ := sqlite.NewNorthboundOPCUARepository()
 	sparkplugbRepo, _ := sqlite.NewNorthboundSparkplugBRepository()
+	tdengineRepo, _ := sqlite.NewNorthboundTDengineRepository()
 
 	return &NorthboundManager{
 		config:           cfg,
@@ -58,6 +62,7 @@ func NewNorthboundManager(cfg model.NorthboundConfig, pipeline *DataPipeline, sb
 		httpClients:      make(map[string]*http.Client),
 		opcuaServers:     make(map[string]*opcua.Server),
 		sparkplugClients: make(map[string]*sparkplugb.Client),
+		tdengineClients:  make(map[string]*tdengine.Client),
 		pipeline:         pipeline,
 		sb:               sb,
 		cm:               nil, // Set via SetChannelManager
@@ -68,6 +73,7 @@ func NewNorthboundManager(cfg model.NorthboundConfig, pipeline *DataPipeline, sb
 		httpRepo:         httpRepo,
 		opcuaRepo:        opcuaRepo,
 		sparkplugbRepo:   sparkplugbRepo,
+		tdengineRepo:     tdengineRepo,
 	}
 }
 
@@ -181,6 +187,19 @@ func (nm *NorthboundManager) Start() {
 		}
 	}
 
+	// Start TDengine Clients
+	for _, cfg := range nm.config.TDengine {
+		if cfg.Enable {
+			client := tdengine.NewClient(cfg)
+			if err := client.Start(); err != nil {
+				log.Printf("Failed to start TDengine client [%s]: %v", cfg.Name, err)
+			} else {
+				log.Printf("Northbound TDengine client [%s] started", cfg.Name)
+				nm.tdengineClients[cfg.ID] = client
+			}
+		}
+	}
+
 	// Subscribe to pipeline
 	nm.pipeline.AddHandler(nm.handleValue)
 }
@@ -197,6 +216,9 @@ func (nm *NorthboundManager) handleValue(v model.Value) {
 	}
 	for _, client := range nm.sparkplugClients {
 		client.Publish(v)
+	}
+	for _, client := range nm.tdengineClients {
+		client.Write(v)
 	}
 }
 
@@ -334,6 +356,16 @@ func (nm *NorthboundManager) GetConfig() model.NorthboundConfig {
 			log.Printf("Failed to load Sparkplug B configs from DB: %v", err)
 		} else {
 			config.SparkplugB = sparkplugConfigs
+		}
+	}
+
+	//加载TDengine 配置
+	if nm.tdengineRepo != nil {
+		tdengineConfigs, err := nm.tdengineRepo.GetAll(ctx)
+		if err != nil {
+			log.Printf("Failed to load TDengine configs from DB: %v", err)
+		} else {
+			config.TDengine = tdengineConfigs
 		}
 	}
 
@@ -820,4 +852,96 @@ func (nm *NorthboundManager) updateSparkplugBClients(oldConfigs, newConfigs []mo
 			}
 		}
 	}
+}
+
+// TDengine Operations
+
+func (nm *NorthboundManager) UpsertTDengineConfig(cfg model.TDengineConfig) error {
+	nm.mu.Lock()
+	defer nm.mu.Unlock()
+
+	found := false
+	for i, c := range nm.config.TDengine {
+		if c.ID == cfg.ID {
+			nm.config.TDengine[i] = cfg
+			found = true
+			break
+		}
+	}
+	if !found {
+		nm.config.TDengine = append(nm.config.TDengine, cfg)
+	}
+
+	// 保存到数据库
+	if nm.tdengineRepo != nil {
+		ctx := context.Background()
+		var err error
+		if found {
+			err = nm.tdengineRepo.Update(ctx, cfg)
+		} else {
+			err = nm.tdengineRepo.Create(ctx, cfg)
+		}
+		if err != nil {
+			return fmt.Errorf("failed to save TDengine config to DB: %w", err)
+		}
+	}
+
+	client, exists := nm.tdengineClients[cfg.ID]
+
+	if !cfg.Enable {
+		if exists {
+			client.Stop()
+			delete(nm.tdengineClients, cfg.ID)
+		}
+		return nil
+	}
+
+	// 异步启动客户端，不阻塞配置保存
+	go func(config model.TDengineConfig, clientExists bool, existingClient *tdengine.Client) {
+		if !clientExists {
+			newClient := tdengine.NewClient(config)
+			if err := newClient.Start(); err != nil {
+				log.Printf("Failed to start TDengine client [%s]: %v (config saved, will retry on next restart)", config.Name, err)
+				return
+			}
+			nm.mu.Lock()
+			nm.tdengineClients[config.ID] = newClient
+			nm.mu.Unlock()
+			log.Printf("TDengine client [%s] started successfully", config.Name)
+		} else {
+			if err := existingClient.UpdateConfig(config); err != nil {
+				log.Printf("Failed to update TDengine client [%s]: %v", config.Name, err)
+			}
+		}
+	}(cfg, exists, client)
+
+	return nil
+}
+
+func (nm *NorthboundManager) DeleteTDengineConfig(id string) error {
+	nm.mu.Lock()
+	defer nm.mu.Unlock()
+
+	if client, exists := nm.tdengineClients[id]; exists {
+		client.Stop()
+		delete(nm.tdengineClients, id)
+	}
+
+	// 从数据库中删除
+	if nm.tdengineRepo != nil {
+		ctx := context.Background()
+		if err := nm.tdengineRepo.Delete(ctx, id); err != nil {
+			return fmt.Errorf("failed to delete TDengine config from DB: %w", err)
+		}
+	}
+
+	newConfigs := []model.TDengineConfig{}
+	for _, c := range nm.config.TDengine {
+		if c.ID != id {
+			newConfigs = append(newConfigs, c)
+		}
+	}
+	nm.config.TDengine = newConfigs
+
+	return nil
 }
