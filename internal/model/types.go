@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -431,17 +432,55 @@ type TDengineConfig struct {
 	ID            string          `json:"id" yaml:"id"`
 	Name          string          `json:"name" yaml:"name"`
 	Enable        bool            `json:"enable" yaml:"enable"`
-	Host          string          `json:"host" yaml:"host"` // TDengine host
-	Port          int             `json:"port" yaml:"port"` // Port (default 6041)
-	Username      string          `json:"username" yaml:"username"`
+	Host          string          `json:"host" yaml:"host"`                   // TDengine host
+	Port          int             `json:"port" yaml:"port"`                   // Port (default 6041)
+	Username      string          `json:"user" yaml:"username"`               // JSON field is "user" for frontend compatibility
 	Password      string          `json:"password" yaml:"password"`
-	Database      string          `json:"database" yaml:"database"`             // Database name
-	SuperTable    string          `json:"super_table" yaml:"super_table"`       // Super table name
-	TablePrefix   string          `json:"table_prefix" yaml:"table_prefix"`     // Sub-table prefix
-	BatchSize     int             `json:"batch_size" yaml:"batch_size"`         // Batch size (default 100)
+	Database      string          `json:"database" yaml:"database"`           // Database name
+	SuperTable    string          `json:"stable_name" yaml:"super_table"`     // JSON field is "stable_name" for frontend compatibility
+	TablePrefix   string          `json:"table_prefix" yaml:"table_prefix"`   // Sub-table prefix
+	BatchSize     int             `json:"batch_size" yaml:"batch_size"`       // Batch size (default 100)
 	FlushInterval string          `json:"flush_interval" yaml:"flush_interval"` // Flush interval (default "5s")
-	MaxRetries    int             `json:"max_retries" yaml:"max_retries"`       // Max retry count
-	Devices       map[string]bool `json:"devices" yaml:"devices"`               // Key: DeviceID, Value: Enable
+	MaxRetries    int             `json:"max_retries" yaml:"max_retries"`     // Max retry count
+	DeviceIds     DeviceIdList    `json:"device_ids" yaml:"device_ids"`       // Support both array and map formats
+}
+
+// DeviceIdList supports both array ["dev1", "dev2"] and map {"dev1": true, "dev2": false} formats
+type DeviceIdList map[string]bool
+
+// UnmarshalJSON implements custom JSON unmarshaling for DeviceIdList
+func (d *DeviceIdList) UnmarshalJSON(data []byte) error {
+	// Try to unmarshal as array first
+	var deviceArray []string
+	if err := json.Unmarshal(data, &deviceArray); err == nil {
+		// Convert array to map with all devices enabled
+		*d = make(DeviceIdList)
+		for _, id := range deviceArray {
+			(*d)[id] = true
+		}
+		return nil
+	}
+
+	// Try to unmarshal as map
+	var deviceMap map[string]bool
+	if err := json.Unmarshal(data, &deviceMap); err == nil {
+		*d = DeviceIdList(deviceMap)
+		return nil
+	}
+
+	return fmt.Errorf("device_ids must be either an array of strings or a map of string to bool")
+}
+
+// MarshalJSON implements custom JSON marshaling for DeviceIdList
+func (d DeviceIdList) MarshalJSON() ([]byte, error) {
+	// Always marshal as array for consistency
+	devices := make([]string, 0, len(d))
+	for id, enabled := range d {
+		if enabled {
+			devices = append(devices, id)
+		}
+	}
+	return json.Marshal(devices)
 }
 
 // EdgeRule represents an edge computing rule

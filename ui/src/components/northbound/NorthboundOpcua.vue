@@ -7,27 +7,19 @@
       </div>
     </template>
     <template #extra>
-      <a-space size="small">
-        <a-tooltip content="帮助文档">
-          <a-button type="text" size="mini" @click="$emit('help', item)">
-            <template #icon><icon-question-circle :size="14" /></template>
-          </a-button>
-        </a-tooltip>
-        <a-tooltip content="配置">
-          <a-button type="text" size="mini" @click="$emit('settings', item)">
-            <template #icon><icon-settings :size="14" /></template>
-          </a-button>
-        </a-tooltip>
-        <a-tooltip content="运行监控">
-          <a-button type="text" size="mini" @click="$emit('stats', item)">
-            <template #icon><icon-bar-chart :size="14" /></template>
-          </a-button>
-        </a-tooltip>
-        <a-tooltip content="删除">
-          <a-button type="text" size="mini" status="danger" @click="$emit('delete', 'opcua', item.id)">
-            <template #icon><icon-delete :size="14" /></template>
-          </a-button>
-        </a-tooltip>
+      <a-space size="medium">
+        <a-button size="small" @click="$emit('settings', item)">
+          <template #icon><icon-settings :size="16" /></template>
+          配置
+        </a-button>
+        <a-button size="small" @click="$emit('stats', item)">
+          <template #icon><icon-bar-chart :size="16" /></template>
+          监控
+        </a-button>
+        <a-button size="small" status="danger" @click="$emit('delete', 'opcua', item.id)">
+          <template #icon><icon-delete :size="16" /></template>
+          删除
+        </a-button>
       </a-space>
     </template>
 
@@ -44,30 +36,47 @@
         <span class="info-label"><icon-link :size="14" /> 完整地址</span>
         <span class="info-value text-ellipsis">
           opc.tcp://localhost:{{ item.port }}{{ item.endpoint }}
-          <a-button type="text" size="mini" @click="copyToClipboard('opc.tcp://localhost:' + item.port + item.endpoint)" style="margin-left: 4px">
-            <template #icon><icon-copy :size="12" /></template>
+          <a-button type="text" size="small" @click="copyToClipboard('opc.tcp://localhost:' + item.port + item.endpoint)" style="margin-left: 4px">
+            <template #icon><icon-copy :size="14" /></template>
           </a-button>
         </span>
       </div>
     </div>
 
     <template #actions>
-      <a-tag :color="item.enable ? 'green' : 'gray'" size="small">
-        {{ item.enable ? '启用' : '禁用' }}
-      </a-tag>
+      <div class="action-buttons-container">
+        <a-tooltip :content="item.running ? '停止' : '启动'">
+          <a-button 
+            size="small" 
+            :status="item.running ? 'warning' : 'success'"
+            @click="$emit(item.running ? 'stop' : 'start', item)"
+            class="start-button"
+          >
+            <template #icon>
+              <icon-pause-circle v-if="item.running" :size="16" />
+              <icon-play-circle v-else :size="16" />
+            </template>
+            {{ item.running ? '停止' : '启动' }}
+          </a-button>
+        </a-tooltip>
+        <a-button size="small" @click="$emit('help', item)" class="help-button">
+          <template #icon><icon-question-circle :size="16" /></template>
+          帮助
+        </a-button>
+      </div>
     </template>
   </a-card>
 </template>
 
 <script setup>
-import { IconQuestionCircle, IconSettings, IconBarChart, IconDelete, IconStorage, IconLink, IconCopy } from '@arco-design/web-vue/es/icon'
+import { IconQuestionCircle, IconSettings, IconBarChart, IconDelete, IconStorage, IconLink, IconCopy, IconPlayCircle, IconPauseCircle } from '@arco-design/web-vue/es/icon'
 import { showMessage } from '@/composables/useGlobalState'
 
 defineProps({
   items: { type: Array, default: () => [] }
 })
 
-defineEmits(['help', 'settings', 'stats', 'delete'])
+defineEmits(['help', 'settings', 'stats', 'delete', 'start', 'stop'])
 
 const copyToClipboard = (text) => {
   navigator.clipboard.writeText(text).then(() => {
@@ -82,10 +91,11 @@ const copyToClipboard = (text) => {
 .northbound-card {
   border: 1px solid #e5e7eb;
   border-radius: 2px;
-  margin-bottom: 16px;
+  margin-bottom: 0;
   width: 100%;
   display: flex;
   flex-direction: column;
+  min-height: 280px;
 }
 
 .card-info-list {
@@ -157,5 +167,20 @@ const copyToClipboard = (text) => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.action-buttons-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.start-button {
+  order: 1;
+}
+
+.help-button {
+  order: 2;
 }
 </style>

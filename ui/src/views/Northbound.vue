@@ -55,47 +55,59 @@
     </a-empty>
 
     <div v-else class="channels-container">
-      <div v-if="filteredConfig.mqtt && filteredConfig.mqtt.length > 0" class="channel-item">
-        <NorthboundMqtt
-          :items="filteredConfig.mqtt"
-          :connection-status="filteredConfig.status"
-          @help="openMqttHelp"
-          @settings="openMqttSettings"
-          @stats="openMqttStats"
-          @delete="deleteProtocol"
-        />
-      </div>
-      <div v-if="filteredConfig.http && filteredConfig.http.length > 0" class="channel-item">
-        <NorthboundHttp
-          :items="filteredConfig.http"
-          @settings="openHttpSettings"
-          @delete="deleteProtocol"
-        />
-      </div>
-      <div v-if="filteredConfig.opcua && filteredConfig.opcua.length > 0" class="channel-item">
-        <NorthboundOpcua
-          :items="filteredConfig.opcua"
-          @help="openOpcuaHelp"
-          @settings="openOpcuaSettings"
-          @stats="openOpcuaStats"
-          @delete="deleteProtocol"
-        />
-      </div>
-      <div v-if="filteredConfig.sparkplug_b && filteredConfig.sparkplug_b.length > 0" class="channel-item">
-        <NorthboundSparkplug
-          :items="filteredConfig.sparkplug_b"
-          :connection-status="config.status"
-          @settings="openSparkplugBSettings"
-          @delete="deleteProtocol"
-        />
-      </div>
-      <div v-if="filteredConfig.tdengine && filteredConfig.tdengine.length > 0" class="channel-item">
-        <NorthboundTdengine
-          :items="filteredConfig.tdengine"
-          @settings="openTdengineSettings"
-          @delete="deleteProtocol"
-        />
-      </div>
+      <a-row :gutter="[16, 16]">
+        <a-col v-if="filteredConfig.mqtt && filteredConfig.mqtt.length > 0" :xs="24" :sm="24" :md="12" :lg="12" :xl="8">
+          <NorthboundMqtt
+            :items="filteredConfig.mqtt"
+            :connection-status="filteredConfig.status"
+            @help="openMqttHelp"
+            @settings="openMqttSettings"
+            @stats="openMqttStats"
+            @delete="deleteProtocol"
+            @start="startChannel"
+            @stop="stopChannel"
+          />
+        </a-col>
+        <a-col v-if="filteredConfig.http && filteredConfig.http.length > 0" :xs="24" :sm="24" :md="12" :lg="12" :xl="8">
+          <NorthboundHttp
+            :items="filteredConfig.http"
+            @settings="openHttpSettings"
+            @delete="deleteProtocol"
+            @start="startChannel"
+            @stop="stopChannel"
+          />
+        </a-col>
+        <a-col v-if="filteredConfig.opcua && filteredConfig.opcua.length > 0" :xs="24" :sm="24" :md="12" :lg="12" :xl="8">
+          <NorthboundOpcua
+            :items="filteredConfig.opcua"
+            @help="openOpcuaHelp"
+            @settings="openOpcuaSettings"
+            @stats="openOpcuaStats"
+            @delete="deleteProtocol"
+            @start="startChannel"
+            @stop="stopChannel"
+          />
+        </a-col>
+        <a-col v-if="filteredConfig.sparkplug_b && filteredConfig.sparkplug_b.length > 0" :xs="24" :sm="24" :md="12" :lg="12" :xl="8">
+          <NorthboundSparkplug
+            :items="filteredConfig.sparkplug_b"
+            :connection-status="config.status"
+            @settings="openSparkplugBSettings"
+            @delete="deleteProtocol"
+            @start="startChannel"
+            @stop="stopChannel"
+          />
+        </a-col>
+        <a-col v-if="filteredConfig.tdengine && filteredConfig.tdengine.length > 0" :xs="24" :sm="24" :md="12" :lg="12" :xl="8">
+          <NorthboundTdengine
+            :items="filteredConfig.tdengine"
+            @settings="openTdengineSettings"
+            @delete="deleteProtocol"
+            @start="startChannel"
+            @stop="stopChannel"
+          />
+        </a-col>
+      </a-row>
     </div>
 
     <a-modal v-model:visible="addDialogVisible" title="选择上行协议" :width="480" :footer="false" unmount-on-close>
@@ -419,6 +431,50 @@ const deleteProtocol = async (type, id) => {
   })
 }
 
+const startChannel = async (item) => {
+  try {
+    // Determine protocol type from item or context
+    const type = item.type || detectProtocolType(item)
+    if (!type) {
+      showMessage('无法识别协议类型', 'error')
+      return
+    }
+    
+    await request.post(`/api/northbound/${type}/${item.id}/start`)
+    showMessage('通道已启动', 'success')
+    fetchConfig()
+  } catch (e) {
+    showMessage('启动失败: ' + e.message, 'error')
+  }
+}
+
+const stopChannel = async (item) => {
+  try {
+    // Determine protocol type from item or context
+    const type = item.type || detectProtocolType(item)
+    if (!type) {
+      showMessage('无法识别协议类型', 'error')
+      return
+    }
+    
+    await request.post(`/api/northbound/${type}/${item.id}/stop`)
+    showMessage('通道已停止', 'success')
+    fetchConfig()
+  } catch (e) {
+    showMessage('停止失败: ' + e.message, 'error')
+  }
+}
+
+// Helper function to detect protocol type from item structure
+const detectProtocolType = (item) => {
+  if (item.broker && item.topic) return 'mqtt'
+  if (item.url && item.method) return 'http'
+  if (item.port && item.endpoint) return 'opcua'
+  if (item.group_id && item.node_id) return 'sparkplug_b'
+  if (item.host && item.database) return 'tdengine'
+  return null
+}
+
 onMounted(fetchConfig)
 </script>
 
@@ -456,13 +512,10 @@ onMounted(fetchConfig)
 }
 
 .channels-container {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  width: 100%;
 }
 
 .channel-item {
   width: 100%;
-  max-width: 100%;
 }
 </style>

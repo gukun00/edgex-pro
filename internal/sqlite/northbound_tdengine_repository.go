@@ -66,12 +66,12 @@ func (r *tdengineRow) toModel() model.TDengineConfig {
 		BatchSize:     r.BatchSize,
 		FlushInterval: r.FlushInterval,
 		MaxRetries:    r.MaxRetries,
-		Devices:       make(map[string]bool),
+		DeviceIds:     make(map[string]bool),
 	}
 
 	// 解析设备配置 JSON
 	if r.DevicesConfig.Valid && r.DevicesConfig.String != "" {
-		json.Unmarshal([]byte(r.DevicesConfig.String), &config.Devices)
+		json.Unmarshal([]byte(r.DevicesConfig.String), &config.DeviceIds)
 	}
 
 	return config
@@ -98,8 +98,8 @@ func modelToTDengineRow(config model.TDengineConfig) *tdengineRow {
 	}
 
 	// 序列化设备配置 JSON
-	if len(config.Devices) > 0 {
-		devicesJSON, _ := json.Marshal(config.Devices)
+	if len(config.DeviceIds) > 0 {
+		devicesJSON, _ := json.Marshal(config.DeviceIds)
 		row.DevicesConfig = sql.NullString{String: string(devicesJSON), Valid: true}
 	}
 

@@ -19,6 +19,12 @@
       </a-row>
 
       <a-divider orientation="left">数据库配置</a-divider>
+      
+      <a-alert type="info" style="margin-bottom: 16px">
+        <template #icon><icon-info-circle /></template>
+        TDengine 采用 WebSocket 方式进行连接，请确保服务器已启用 WebSocket 支持（默认端口 6041）
+      </a-alert>
+      
       <a-row :gutter="8">
         <a-col :span="24">
           <a-form-item label="服务器地址" required>
@@ -28,8 +34,8 @@
       </a-row>
       <a-row :gutter="8">
         <a-col :span="12">
-          <a-form-item label="端口">
-            <a-input-number v-model="form.port" :min="1" :max="65535" placeholder="6030" />
+          <a-form-item label="WebSocket 端口">
+            <a-input-number v-model="form.port" :min="1" :max="65535" placeholder="6041" />
           </a-form-item>
         </a-col>
         <a-col :span="12">
@@ -90,6 +96,7 @@
 
 <script setup>
 import { ref, reactive, watch } from 'vue'
+import { IconInfoCircle } from '@arco-design/web-vue/es/icon'
 import request from '@/utils/request'
 import { showMessage } from '@/composables/useGlobalState'
 
@@ -109,7 +116,7 @@ const form = reactive({
   name: '',
   enable: true,
   host: 'localhost',
-  port: 6030,
+  port: 6041,
   database: 'edge_data',
   user: 'root',
   password: '',
@@ -128,7 +135,7 @@ watch(() => props.modelValue, (val) => {
       name: props.config.name || '',
       enable: props.config.enable !== false,
       host: props.config.host || 'localhost',
-      port: props.config.port || 6030,
+      port: props.config.port || 6041,
       database: props.config.database || 'edge_data',
       user: props.config.user || 'root',
       password: props.config.password || '',
@@ -152,7 +159,7 @@ const resetForm = () => {
   form.name = ''
   form.enable = true
   form.host = 'localhost'
-  form.port = 6030
+  form.port = 6041
   form.database = 'edge_data'
   form.user = 'root'
   form.password = ''

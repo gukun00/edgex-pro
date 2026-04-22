@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	_ "github.com/taosdata/driver-go/v3/taosRestful"
+	_ "github.com/taosdata/driver-go/v3/taosWS"
 	"go.uber.org/zap"
 )
 
@@ -92,7 +92,12 @@ func (c *Client) UpdateConfig(cfg model.TDengineConfig) error {
 	if c.db != nil {
 		c.Stop()
 		c.stopChan = make(chan struct{})
-		return c.Start()
+		err := c.Start()
+		if err != nil {
+			return err
+		}
+		// 失败了也不影响返回
+		return nil
 	}
 	return nil
 }
@@ -105,20 +110,19 @@ func (c *Client) Start() error {
 func (c *Client) connectAndRun() {
 	c.setStatus(StatusReconnecting)
 
-	// Build DSN for RESTful interface
+	// Build DSN for WebSocket interface
 	c.configMu.RLock()
-	dsn := fmt.Sprintf("%s:%s@%s(%s:%d)/%s",
+	dsn := fmt.Sprintf("%s:%s@ws(%s:%d)/%s",
 		c.config.Username,
 		c.config.Password,
-		"rest",
 		c.config.Host,
 		c.config.Port,
 		c.config.Database,
 	)
 	c.configMu.RUnlock()
 
-	// Connect to TDengine
-	db, err := sql.Open("taosRestful", dsn)
+	// Connect to TDengine using WebSocket
+	db, err := sql.Open("taosWS", dsn)
 	if err != nil {
 		zap.L().Error("Failed to open TDengine connection", zap.Error(err))
 		c.setStatus(StatusError)
@@ -129,7 +133,10 @@ func (c *Client) connectAndRun() {
 	if err := db.Ping(); err != nil {
 		zap.L().Error("Failed to ping TDengine", zap.Error(err))
 		c.setStatus(StatusError)
-		db.Close()
+		err := db.Close()
+		if err != nil {
+			return
+		}
 		return
 	}
 
@@ -140,10 +147,11 @@ func (c *Client) connectAndRun() {
 	// Ensure super table exists
 	if err := c.ensureSuperTable(); err != nil {
 		zap.L().Error("Failed to ensure super table", zap.Error(err))
+	} else {
+		zap.L().Info("TDengine client connected successfully")
+		// Start flush loop
+		c.flushLoop()
 	}
-
-	// Start flush loop
-	c.flushLoop()
 }
 
 func (c *Client) ensureSuperTable() error {
@@ -159,7 +167,7 @@ func (c *Client) ensureSuperTable() error {
 	createSQL := fmt.Sprintf(`
 		CREATE STABLE IF NOT EXISTS %s (
 			ts TIMESTAMP,
-			value DOUBLE,
+			val DOUBLE,
 			quality INT
 		) TAGS (
 			device_id NCHAR(64),
@@ -179,12 +187,12 @@ func (c *Client) ensureSuperTable() error {
 
 func (c *Client) Write(value model.Value) {
 	c.configMu.RLock()
-	devices := c.config.Devices
+	deviceIds := c.config.DeviceIds
 	c.configMu.RUnlock()
 
 	// Check if device is enabled
-	if len(devices) > 0 {
-		if enabled, exists := devices[value.DeviceID]; !exists || !enabled {
+	if len(deviceIds) > 0 {
+		if enabled, exists := deviceIds[value.DeviceID]; !exists || !enabled {
 			return
 		}
 	}
@@ -216,11 +224,13 @@ func (c *Client) flushLoop() {
 		select {
 		case <-ticker.C:
 			c.bufferMu.Lock()
+			// 💾 将缓冲区数据写入数据库
 			c.flushBuffer()
 			c.bufferMu.Unlock()
 		case <-c.stopChan:
 			// Final flush before stop
 			c.bufferMu.Lock()
+			// 💾 将缓冲区数据写入数据库
 			c.flushBuffer()
 			c.bufferMu.Unlock()
 			return
@@ -230,6 +240,7 @@ func (c *Client) flushLoop() {
 
 func (c *Client) flushBuffer() {
 	if len(c.buffer) == 0 {
+		zap.L().Debug("TDengine batch write skipped, buffer empty")
 		return
 	}
 
@@ -292,6 +303,7 @@ func (c *Client) buildBatchInsert(values []model.Value, superTable, tablePrefix 
 		// Timestamp in milliseconds
 		ts := v.TS.UnixMilli()
 
+		// Note: Column order must match the super table definition (ts, val, quality)
 		sb.WriteString(fmt.Sprintf("%s USING %s TAGS ('%s', '%s', '%s') VALUES (%d, %.6f, %d) ",
 			tableName,
 			superTable,
