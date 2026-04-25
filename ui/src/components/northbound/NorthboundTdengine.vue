@@ -37,9 +37,9 @@
         <span class="info-label"><icon-user :size="14" /> 用户名</span>
         <span class="info-value">{{ item.user }}</span>
       </div>
-      <div class="info-row" v-if="item.stable_name">
+      <div class="info-row" v-if="item.super_table">
         <span class="info-label"><icon-apps :size="14" /> 超级表</span>
-        <span class="info-value">{{ item.stable_name }}</span>
+        <span class="info-value">{{ item.super_table }}</span>
       </div>
     </div>
 

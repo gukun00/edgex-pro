@@ -63,7 +63,7 @@
       <a-divider orientation="left">数据表配置</a-divider>
 
       <a-form-item label="超级表名称">
-        <a-input v-model="form.stable_name" placeholder="device_metrics" class="mono-text" />
+        <a-input v-model="form.super_table" placeholder="device_metrics" class="mono-text" />
       </a-form-item>
 
       <a-divider orientation="left">设备选择</a-divider>
@@ -120,7 +120,7 @@ const form = reactive({
   database: 'edge_data',
   user: 'root',
   password: '',
-  stable_name: 'device_metrics',
+  super_table: 'device_metrics',
   device_ids: [],
   batch_size: 100,
   flush_interval: '10s'
@@ -139,7 +139,7 @@ watch(() => props.modelValue, (val) => {
       database: props.config.database || 'edge_data',
       user: props.config.user || 'root',
       password: props.config.password || '',
-      stable_name: props.config.stable_name || 'device_metrics',
+      super_table: props.config.super_table || 'device_metrics',
       device_ids: props.config.device_ids || [],
       batch_size: props.config.batch_size || 100,
       flush_interval: props.config.flush_interval || '10s'
@@ -163,7 +163,7 @@ const resetForm = () => {
   form.database = 'edge_data'
   form.user = 'root'
   form.password = ''
-  form.stable_name = 'device_metrics'
+  form.super_table = 'device_metrics'
   form.device_ids = []
   form.batch_size = 100
   form.flush_interval = '10s'

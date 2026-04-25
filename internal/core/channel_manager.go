@@ -5,6 +5,7 @@ import (
 	drv "edge-gateway/internal/driver"
 	"edge-gateway/internal/model"
 	"edge-gateway/internal/sqlite"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -1441,7 +1442,29 @@ func (cm *ChannelManager) collectDevice(dev *model.Device, d drv.Driver, ch *mod
 	failCount := 0
 	now := time.Now()
 
+	// 构建点位配置映射，用于快速获取点位信息
+	pointMap := make(map[string]model.Point)
+	for _, p := range dev.Points {
+		pointMap[p.ID] = p
+	}
+
 	for _, result := range allResults {
+		// 获取点位配置
+		point := pointMap[result.PointID]
+
+		// 构建 tag_info JSON（测点额外信息）
+		tagInfoMap := map[string]interface{}{
+			"data_type":     point.DataType,
+			"read_write":    point.ReadWrite,
+			"scale":         point.Scale,
+			"offset":        point.Offset,
+			"register_type": point.RegisterType.String(),
+		}
+		tagInfo := "{}"
+		if infoBytes, err := json.Marshal(tagInfoMap); err == nil {
+			tagInfo = string(infoBytes)
+		}
+
 		// 发送到管道
 		val := model.Value{
 			ChannelID: ch.ID,
@@ -1450,6 +1473,11 @@ func (cm *ChannelManager) collectDevice(dev *model.Device, d drv.Driver, ch *mod
 			Value:     result.Value,
 			Quality:   result.Quality,
 			TS:        now,
+			// TDengine专用字段
+			TagName: point.Name, // 测点名称
+			TagDesc: point.Name, // 测点描述（暂时使用Name，后续可扩展）
+			TagUnit: point.Unit, // 测点单位
+			TagInfo: tagInfo,    // 测点额外信息（JSON格式）
 		}
 		// 推入数据管道，驱动存储与WebSocket广播
 		cm.pipeline.Push(val)

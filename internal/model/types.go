@@ -244,9 +244,14 @@ type Value struct {
 	PointID   string         `json:"point_id"`
 	Value     any            `json:"value"`
 	Quality   string         `json:"quality"`
-	TS        time.Time      `json:"timestamp"`
-	CachedAt  time.Time      `json:"cachedAt,omitempty"`
+	TS        time.Time      `json:"timestamp"`          // 数据采集时间
+	CachedAt  time.Time      `json:"cachedAt,omitempty"` // 缓存时间
 	Meta      map[string]any `json:"meta,omitempty"`
+	// TDengine专用字段
+	TagName string `json:"tag_name,omitempty"` // 测点名称
+	TagDesc string `json:"tag_desc,omitempty"` // 测点描述
+	TagUnit string `json:"tag_unit,omitempty"` // 测点单位
+	TagInfo string `json:"tag_info,omitempty"` // 测点额外信息（JSON格式）
 }
 
 // PointData represents point configuration and current value for frontend display
@@ -429,20 +434,20 @@ type SparkplugBConfig struct {
 }
 
 type TDengineConfig struct {
-	ID            string          `json:"id" yaml:"id"`
-	Name          string          `json:"name" yaml:"name"`
-	Enable        bool            `json:"enable" yaml:"enable"`
-	Host          string          `json:"host" yaml:"host"`                   // TDengine host
-	Port          int             `json:"port" yaml:"port"`                   // Port (default 6041)
-	Username      string          `json:"user" yaml:"username"`               // JSON field is "user" for frontend compatibility
-	Password      string          `json:"password" yaml:"password"`
-	Database      string          `json:"database" yaml:"database"`           // Database name
-	SuperTable    string          `json:"stable_name" yaml:"super_table"`     // JSON field is "stable_name" for frontend compatibility
-	TablePrefix   string          `json:"table_prefix" yaml:"table_prefix"`   // Sub-table prefix
-	BatchSize     int             `json:"batch_size" yaml:"batch_size"`       // Batch size (default 100)
-	FlushInterval string          `json:"flush_interval" yaml:"flush_interval"` // Flush interval (default "5s")
-	MaxRetries    int             `json:"max_retries" yaml:"max_retries"`     // Max retry count
-	DeviceIds     DeviceIdList    `json:"device_ids" yaml:"device_ids"`       // Support both array and map formats
+	ID            string       `json:"id" yaml:"id"`
+	Name          string       `json:"name" yaml:"name"`
+	Enable        bool         `json:"enable" yaml:"enable"`
+	Host          string       `json:"host" yaml:"host"`     // TDengine host
+	Port          int          `json:"port" yaml:"port"`     // Port (default 6041)
+	Username      string       `json:"user" yaml:"username"` // JSON field is "user" for frontend compatibility
+	Password      string       `json:"password" yaml:"password"`
+	Database      string       `json:"database" yaml:"database"`             // Database name
+	SuperTable    string       `json:"super_table" yaml:"super_table"`       // JSON field is "stable_name" for frontend compatibility
+	TablePrefix   string       `json:"table_prefix" yaml:"table_prefix"`     // Sub-table prefix
+	BatchSize     int          `json:"batch_size" yaml:"batch_size"`         // Batch size (default 100)
+	FlushInterval string       `json:"flush_interval" yaml:"flush_interval"` // Flush interval (default "5s")
+	MaxRetries    int          `json:"max_retries" yaml:"max_retries"`       // Max retry count
+	DeviceIds     DeviceIdList `json:"device_ids" yaml:"device_ids"`         // Support both array and map formats
 }
 
 // DeviceIdList supports both array ["dev1", "dev2"] and map {"dev1": true, "dev2": false} formats
