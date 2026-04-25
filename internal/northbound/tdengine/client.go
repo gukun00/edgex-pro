@@ -41,6 +41,10 @@ type Client struct {
 	// Stats counters
 	successCount int64
 	failCount    int64
+
+	// Prevent duplicate start
+	startMu sync.Mutex
+	started bool
 }
 
 func NewClient(cfg model.TDengineConfig) *Client {
@@ -61,6 +65,7 @@ func NewClient(cfg model.TDengineConfig) *Client {
 		config:   cfg,
 		stopChan: make(chan struct{}),
 		buffer:   make([]model.Value, 0, cfg.BatchSize),
+		status:   StatusDisconnected,
 	}
 }
 
@@ -91,7 +96,13 @@ func (c *Client) UpdateConfig(cfg model.TDengineConfig) error {
 	// Restart if connection parameters changed
 	if c.db != nil {
 		c.Stop()
+
+		// Reset started flag and create new stopChan
+		c.startMu.Lock()
+		c.started = false
 		c.stopChan = make(chan struct{})
+		c.startMu.Unlock()
+
 		err := c.Start()
 		if err != nil {
 			return err
@@ -103,54 +114,103 @@ func (c *Client) UpdateConfig(cfg model.TDengineConfig) error {
 }
 
 func (c *Client) Start() error {
+	c.startMu.Lock()
+	defer c.startMu.Unlock()
+
+	// Prevent duplicate start
+	if c.started {
+		zap.L().Warn("TDengine client already started, ignoring duplicate start request")
+		return nil
+	}
+
+	c.started = true
 	go c.connectAndRun()
 	return nil
 }
 
 func (c *Client) connectAndRun() {
-	c.setStatus(StatusReconnecting)
-
-	// Build DSN for WebSocket interface
-	c.configMu.RLock()
-	dsn := fmt.Sprintf("%s:%s@ws(%s:%d)/%s",
-		c.config.Username,
-		c.config.Password,
-		c.config.Host,
-		c.config.Port,
-		c.config.Database,
-	)
-	c.configMu.RUnlock()
-
-	// Connect to TDengine using WebSocket
-	db, err := sql.Open("taosWS", dsn)
-	if err != nil {
-		zap.L().Error("Failed to open TDengine connection", zap.Error(err))
-		c.setStatus(StatusError)
-		return
-	}
-
-	// Test connection
-	if err := db.Ping(); err != nil {
-		zap.L().Error("Failed to ping TDengine", zap.Error(err))
-		c.setStatus(StatusError)
-		err := db.Close()
-		if err != nil {
+	// Continuous reconnection loop
+	for {
+		select {
+		case <-c.stopChan:
+			zap.L().Info("TDengine client stop requested during connection attempt")
 			return
+		default:
 		}
-		return
-	}
 
-	c.db = db
-	c.setStatus(StatusConnected)
-	zap.L().Info("TDengine client connected successfully")
+		c.setStatus(StatusReconnecting)
 
-	// Ensure super table exists
-	if err := c.ensureSuperTable(); err != nil {
-		zap.L().Error("Failed to ensure super table", zap.Error(err))
-	} else {
+		// Build DSN for WebSocket interface
+		c.configMu.RLock()
+		dsn := fmt.Sprintf("%s:%s@ws(%s:%d)/%s",
+			c.config.Username,
+			c.config.Password,
+			c.config.Host,
+			c.config.Port,
+			c.config.Database,
+		)
+		c.configMu.RUnlock()
+
+		// Connect to TDengine using WebSocket
+		db, err := sql.Open("taosWS", dsn)
+		if err != nil {
+			zap.L().Error("Failed to open TDengine connection", zap.Error(err))
+			c.setStatus(StatusError)
+			// Wait before retrying
+			time.Sleep(5 * time.Second)
+			continue
+		}
+
+		// Test connection
+		if err := db.Ping(); err != nil {
+			zap.L().Error("Failed to ping TDengine", zap.Error(err))
+			c.setStatus(StatusError)
+			err := db.Close()
+			if err != nil {
+				zap.L().Warn("Failed to close TDengine connection", zap.Error(err))
+			}
+			// Wait before retrying
+			time.Sleep(5 * time.Second)
+			continue
+		}
+
+		c.db = db
+		c.setStatus(StatusConnected)
 		zap.L().Info("TDengine client connected successfully")
-		// Start flush loop
+
+		// Ensure super table exists
+		if err := c.ensureSuperTable(); err != nil {
+			zap.L().Error("Failed to ensure super table", zap.Error(err))
+			// Close connection and retry
+			c.db.Close()
+			c.db = nil
+			c.setStatus(StatusDisconnected)
+			time.Sleep(5 * time.Second)
+			continue
+		}
+
+		zap.L().Info("TDengine super table ensured, starting flush loop")
+
+		// Start flush loop - this will block until stop is requested or connection is lost
 		c.flushLoop()
+
+		// If we reach here, the flush loop exited (likely due to stop request)
+		// Check if we should exit completely
+		select {
+		case <-c.stopChan:
+			zap.L().Info("TDengine client exiting after flush loop stopped")
+			return
+		default:
+			// Connection was lost, will reconnect
+			zap.L().Warn("TDengine connection lost, attempting to reconnect...")
+			if c.db != nil {
+				c.db.Close()
+				c.db = nil
+			}
+			c.setStatus(StatusDisconnected)
+			time.Sleep(5 * time.Second)
+			continue
+		}
 	}
 }
 
@@ -186,6 +246,13 @@ func (c *Client) ensureSuperTable() error {
 }
 
 func (c *Client) Write(value model.Value) {
+	// Check if client is connected
+	if c.GetStatus() != StatusConnected {
+		zap.L().Debug("TDengine client not connected, skipping write",
+			zap.Int("status", c.GetStatus()))
+		return
+	}
+
 	c.configMu.RLock()
 	deviceIds := c.config.DeviceIds
 	c.configMu.RUnlock()
@@ -244,6 +311,19 @@ func (c *Client) flushBuffer() {
 		return
 	}
 
+	// Check if database connection is available
+	c.statusMu.RLock()
+	db := c.db
+	status := c.status
+	c.statusMu.RUnlock()
+
+	if db == nil || status != StatusConnected {
+		zap.L().Warn("TDengine flush skipped, not connected",
+			zap.Int("status", status),
+			zap.Int("buffer_size", len(c.buffer)))
+		return
+	}
+
 	c.configMu.RLock()
 	superTable := c.config.SuperTable
 	tablePrefix := c.config.TablePrefix
@@ -256,11 +336,12 @@ func (c *Client) flushBuffer() {
 
 	// Build batch INSERT statement
 	sql := c.buildBatchInsert(c.buffer, superTable, tablePrefix)
+	zap.L().Debug("TDengine batch write", zap.String("sql", sql))
 
 	// Execute with retry
 	var err error
 	for i := 0; i < maxRetries; i++ {
-		_, err = c.db.Exec(sql)
+		_, err = db.Exec(sql)
 		if err == nil {
 			break
 		}
@@ -291,8 +372,14 @@ func (c *Client) buildBatchInsert(values []model.Value, superTable, tablePrefix 
 	sb.WriteString("INSERT INTO ")
 
 	for _, v := range values {
-		// Sub-table name: prefix_deviceid
-		tableName := fmt.Sprintf("%s_%s", tablePrefix, sanitizeTableName(v.DeviceID))
+		// Sub-table name: prefix_deviceid (or just use superTable if tablePrefix is empty)
+		var tableName string
+		if tablePrefix != "" {
+			tableName = fmt.Sprintf("%s_%s", tablePrefix, sanitizeTableName(v.DeviceID))
+		} else {
+			// If no prefix, write directly to super table (not recommended for performance)
+			tableName = sanitizeTableName(v.DeviceID)
+		}
 
 		// Convert value to float64
 		floatVal := convertToFloat64(v.Value)
@@ -320,6 +407,16 @@ func (c *Client) buildBatchInsert(values []model.Value, superTable, tablePrefix 
 }
 
 func (c *Client) Stop() {
+	c.startMu.Lock()
+	wasStarted := c.started
+	c.started = false
+	c.startMu.Unlock()
+
+	if !wasStarted {
+		zap.L().Debug("TDengine client already stopped, ignoring duplicate stop request")
+		return
+	}
+
 	close(c.stopChan)
 	if c.db != nil {
 		c.db.Close()

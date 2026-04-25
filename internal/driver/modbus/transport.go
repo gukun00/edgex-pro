@@ -449,22 +449,54 @@ func (t *ModbusTransport) DetectMTU(ctx context.Context) (uint16, error) {
 	max := 125
 	best := 0
 
-	lo := min
-	hi := max
-	for lo <= hi {
-		mid := (lo + hi) / 2
-		// use ReadRegisters with offset 0; caller should ensure this is safe or server responds
-		_, err := t.ReadRegisters(ctx, "HOLDING_REGISTER", 0, uint16(mid))
-		if err == nil {
-			best = mid
-			lo = mid + 1
-		} else {
-			hi = mid - 1
+	// Try multiple starting offsets to handle devices that don't support offset 0
+	// Most devices support offset 0, so we try it first for optimal performance
+	testOffsets := []uint16{0, 1, 10, 100}
+	var lastErr error
+
+	for _, offset := range testOffsets {
+		lo := min
+		hi := max
+		currentBest := 0
+
+		for lo <= hi {
+			mid := (lo + hi) / 2
+			_, err := t.ReadRegisters(ctx, "HOLDING_REGISTER", offset, uint16(mid))
+			if err == nil {
+				currentBest = mid
+				lo = mid + 1
+			} else {
+				lastErr = err
+				// Check if it's an illegal address error - try next offset immediately
+				// This avoids wasting time on binary search with invalid addresses
+				errMsg := strings.ToLower(err.Error())
+				if strings.Contains(errMsg, "illegal") || strings.Contains(errMsg, "exception 2") {
+					zap.L().Debug("[Modbus] MTU probe: offset not supported, trying next",
+						zap.Uint16("offset", offset), zap.String("error", errMsg))
+					break // Exit binary search early, try next offset
+				}
+				hi = mid - 1
+			}
+		}
+
+		if currentBest > best {
+			best = currentBest
+		}
+
+		// If we found a valid result with this offset, use it immediately
+		// This ensures minimal overhead for the common case (offset 0 works)
+		if currentBest > 0 {
+			zap.L().Info("[Modbus] MTU probe successful",
+				zap.Uint16("offset", offset),
+				zap.Uint16("max_registers", uint16(best)))
+			return uint16(best), nil
 		}
 	}
 
 	if best == 0 {
 		// fallback to a conservative default
+		zap.L().Warn("[Modbus] MTU probe failed, using conservative default",
+			zap.Error(lastErr))
 		return 32, nil
 	}
 	return uint16(best), nil
