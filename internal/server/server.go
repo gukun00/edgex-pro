@@ -2,7 +2,7 @@ package server
 
 import (
 	"bytes"
-	"edge-gateway/internal/core"
+	"edge-gateway/internal/core/managers"
 	"edge-gateway/internal/model"
 	"edge-gateway/internal/pkg/logger"
 	"edge-gateway/internal/storage"
@@ -31,29 +31,29 @@ type SystemStats struct {
 }
 
 type DashboardSummary struct {
-	Channels   []core.ChannelStatus    `json:"channels"`
-	Northbound []core.NorthboundStatus `json:"northbound"`
-	EdgeRules  core.EdgeComputeMetrics `json:"edge_rules"`
-	System     SystemStats             `json:"system"`
+	Channels   []model.ChannelStatus          `json:"channels"`
+	Northbound []managers.NorthboundStatus    `json:"northbound"`
+	EdgeRules  managers.EdgeComputeMetrics    `json:"edge_rules"`
+	System     SystemStats                    `json:"system"`
 }
 
 type Server struct {
 	app                *fiber.App
-	cm                 *core.ChannelManager
+	cm                 *managers.ChannelManager
 	storage            *storage.Storage
 	hub                *Hub
-	pipeline           *core.DataPipeline
-	nbm                *core.NorthboundManager
-	ecm                *core.EdgeComputeManager
-	sm                 *core.SystemManager
-	dsm                *core.DeviceStorageManager
+	pipeline           *managers.DataPipeline
+	nbm                *managers.NorthboundManager
+	ecm                *managers.EdgeComputeManager
+	sm                 *managers.SystemManager
+	dsm                *managers.DeviceStorageManager
 	logBroadcaster     *logger.LogBroadcaster
 	randomWriteMu      sync.Mutex
 	randomWriteStop    chan struct{}
 	randomWriteRunning bool
 }
 
-func NewServer(cm *core.ChannelManager, st *storage.Storage, pl *core.DataPipeline, nbm *core.NorthboundManager, ecm *core.EdgeComputeManager, sm *core.SystemManager, dsm *core.DeviceStorageManager, logBroadcaster *logger.LogBroadcaster) *Server {
+func NewServer(cm *managers.ChannelManager, st *storage.Storage, pl *managers.DataPipeline, nbm *managers.NorthboundManager, ecm *managers.EdgeComputeManager, sm *managers.SystemManager, dsm *managers.DeviceStorageManager, logBroadcaster *logger.LogBroadcaster) *Server {
 	app := fiber.New()
 	app.Use(cors.New())
 
@@ -747,9 +747,6 @@ func (s *Server) getDevicePoints(c *fiber.Ctx) error {
 			"name":      p.Name,
 			"address":   p.Address,
 			"datatype":  p.DataType,
-			"value":     p.Value,
-			"quality":   p.Quality,
-			"timestamp": p.Timestamp,
 			"unit":      p.Unit,
 			"readwrite": p.ReadWrite,
 			"protocol":  protocol,
@@ -757,9 +754,7 @@ func (s *Server) getDevicePoints(c *fiber.Ctx) error {
 
 		switch protocol {
 		case "modbus-tcp", "modbus-rtu", "modbus-rtu-over-tcp":
-			m["slave_id"] = p.SlaveID
-			m["register_type"] = p.RegisterType
-			m["function_code"] = p.FunctionCode
+			// Modbus 特定字段 - Point 结构不包含这些字段
 		case "bacnet-ip":
 			// BACnet 特定字段
 		case "opc-ua":
@@ -899,7 +894,7 @@ func (s *Server) updatePoint(c *fiber.Ctx) error {
 	}
 	point.ID = pointId
 
-	if err := s.cm.UpdatePoint(channelId, deviceId, &point); err != nil {
+	if err := s.cm.UpdatePoint(channelId, deviceId, pointId, &point); err != nil {
 		zap.L().Error("updatePoint", zap.Error(err))
 		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 	}

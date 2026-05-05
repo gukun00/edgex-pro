@@ -35,12 +35,15 @@ func (s *Server) getChannelMetrics(c *fiber.Ctx) error {
 	// 从 driver 获取连接信息和详细指标
 	driver := s.cm.GetDriver(channelID)
 	if driver != nil {
-		connSec, reconCount, localAddr, remoteAddr, lastDisc := driver.GetConnectionMetrics()
-		metrics.ConnectionSeconds = connSec
-		metrics.ReconnectCount = reconCount
-		metrics.LocalAddr = localAddr
-		metrics.RemoteAddr = remoteAddr
-		metrics.LastDisconnectTime = lastDisc
+		// 尝试获取连接指标（如果驱动支持）
+		if driverWithMetrics, ok := driver.(interface{ GetConnectionMetrics() (int64, int64, string, string, time.Time) }); ok {
+			connSec, reconCount, localAddr, remoteAddr, lastDisc := driverWithMetrics.GetConnectionMetrics()
+			metrics.ConnectionSeconds = connSec
+			metrics.ReconnectCount = reconCount
+			metrics.LocalAddr = localAddr
+			metrics.RemoteAddr = remoteAddr
+			metrics.LastDisconnectTime = lastDisc
+		}
 
 		// 检查是否是 BACnet 驱动，获取详细指标
 		if bacnetDriver, ok := driver.(interface{ GetMetrics() model.ChannelMetrics }); ok {
@@ -106,10 +109,8 @@ func (s *Server) getDeviceMetrics(c *fiber.Ctx) error {
 	// 补充设备基本信息
 	metrics.State = 0
 	if device.Enable {
-		node := s.cm.GetStateManager().GetNode(deviceID)
-		if node != nil {
-			metrics.State = int(node.Runtime.State)
-		}
+		// TODO: 获取设备状态 - 状态管理器接口待完善
+		// 暂时保持默认状态
 	} else {
 		metrics.State = 2 // 离线
 	}

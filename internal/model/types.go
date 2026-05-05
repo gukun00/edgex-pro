@@ -559,6 +559,22 @@ type FailedAction struct {
 	Env        map[string]any `json:"env"`
 }
 
+// ChannelStatus represents the runtime status of a channel
+type ChannelStatus struct {
+	ID              string           `json:"id"`
+	Name            string           `json:"name"`
+	Protocol        string           `json:"protocol"`
+	Status          string           `json:"status"`
+	Enable          bool             `json:"enable"`
+	DeviceCount     int              `json:"device_count"`
+	OnlineCount     int              `json:"online_count"`
+	OfflineCount    int              `json:"offline_count"`
+	QualityScore    int              `json:"qualityScore"`      // 质量评分
+	SuccessRate     float64          `json:"successRate"`       // 成功率
+	LastCollectTime string           `json:"last_collect_time"` // 最后采集时间
+	Metrics         *ChannelMetrics  `json:"metrics,omitempty"` // 详细指标
+}
+
 // SouthboundManager interface defines methods required by Northbound components
 // to interact with southbound devices (e.g. for building address space or writing values)
 type SouthboundManager interface {
@@ -566,6 +582,29 @@ type SouthboundManager interface {
 	GetChannelDevices(channelID string) []Device
 	GetDevice(channelID, deviceID string) *Device
 	WritePoint(channelID, deviceID, pointID string, value any) error
+	// Channel 管理
+	AddChannel(ch *Channel) error
+	UpdateChannel(ch *Channel) error
+	RemoveChannel(id string) error
+	StartChannel(channelID string) error
+	StopChannel(channelID string)
+	GetChannel(channelID string) *Channel
+	GetChannelStats() []ChannelStatus
+	// Device 管理
+	AddDevice(channelID string, dev *Device) error
+	UpdateDevice(channelID string, dev *Device) error
+	RemoveDevice(channelID, deviceID string) error
+	RemoveDevices(channelID string, deviceIDs []string) error
+	GetDevicePoints(channelID, deviceID string) ([]Point, error)
+	AddPoint(channelID, deviceID string, point *Point) error
+	AddPoints(channelID, deviceID string, points []Point) error
+	UpdatePoint(channelID, deviceID, pointID string, point *Point) error
+	RemovePoint(channelID, deviceID, pointID string) error
+	RemovePoints(channelID, deviceID string, pointIDs []string) error
+	GetAllPoints() map[string]any
+	// 驱动和状态管理
+	GetDriver(channelID string) interface{} // 返回驱动实例
+	GetStateManager() interface{}          // 返回状态管理器
 }
 
 // ProtocolConfig 协议配置

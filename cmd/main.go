@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"edge-gateway/internal/config"
-	"edge-gateway/internal/core"
+	"edge-gateway/internal/core/managers"
 	_ "edge-gateway/internal/driver/bacnet"
 	_ "edge-gateway/internal/driver/dlt645"
 	_ "edge-gateway/internal/driver/ethernetip"
@@ -68,7 +68,7 @@ func main() {
 	sqlite.CreateSQLiteDB()
 
 	// 3. Init Core Components
-	pipeline := core.NewDataPipeline(100)
+	pipeline := managers.NewDataPipeline(100)
 
 	// Register pipeline handlers
 	// a. Save to storage
@@ -81,7 +81,7 @@ func main() {
 	})
 
 	// Init Edge Compute Manager
-	ecm := core.NewEdgeComputeManager(pipeline, store, func(rules []model.EdgeRule) error {
+	ecm := managers.NewEdgeComputeManager(pipeline, store, func(rules []model.EdgeRule) error {
 		cfg.EdgeRules = rules
 		return config.SaveConfig(*confDir, cfg)
 	})
@@ -89,13 +89,13 @@ func main() {
 	ecm.Start()
 
 	// 4. Init Channel Manager (Before Northbound)
-	cm := core.NewChannelManager(pipeline, func(channels []model.Channel) error {
+	cm := managers.NewChannelManager(pipeline, func(channels []model.Channel) error {
 		cfg.Channels = channels
 		return config.SaveConfig(*confDir, cfg)
 	})
 
 	// 5. Init Northbound Manager
-	nbm := core.NewNorthboundManager(cfg.Northbound, pipeline, cm, store)
+	nbm := managers.NewNorthboundManager(cfg.Northbound, pipeline, cm, store)
 	nbm.SetChannelManager(cm)
 	cm.SetStatusHandler(func(deviceID string, status int) {
 		nbm.OnDeviceStatusChange(deviceID, status)
@@ -114,10 +114,10 @@ func main() {
 	ecm.SetNorthboundManager(nbm)
 
 	// Init System Manager
-	sm := core.NewSystemManager(cfg, *confDir)
+	sm := managers.NewSystemManager(cfg, *confDir)
 
 	// Init Device Storage Manager
-	dsm := core.NewDeviceStorageManager(store, pipeline)
+	dsm := managers.NewDeviceStorageManager(store, pipeline)
 	// Initialize with loaded config
 	for _, ch := range cfg.Channels {
 		for _, dev := range ch.Devices {

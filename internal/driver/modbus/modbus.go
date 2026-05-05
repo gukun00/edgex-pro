@@ -4,6 +4,7 @@ import (
 	"context"
 	"edge-gateway/internal/driver"
 	"edge-gateway/internal/model"
+	"fmt"
 	"log"
 	"time"
 )
@@ -193,6 +194,11 @@ func (d *ModbusDriver) Init(config model.DriverConfig) error {
 }
 
 func (d *ModbusDriver) Connect(ctx context.Context) error {
+	// 安全检查：确保 transport 已初始化
+	if d.transport == nil {
+		return fmt.Errorf("modbus transport not initialized, driver may not be properly initialized")
+	}
+	
 	err := d.transport.Connect(ctx)
 	if err != nil {
 		d.state.OnFailure()
@@ -218,6 +224,11 @@ func (d *ModbusDriver) Health() driver.HealthStatus {
 }
 
 func (d *ModbusDriver) ReadPoints(ctx context.Context, points []model.Point) (map[string]model.Value, error) {
+	// 安全检查：确保 transport 已初始化
+	if d.transport == nil {
+		return nil, fmt.Errorf("modbus transport not initialized, driver may not be properly initialized")
+	}
+	
 	if !d.transport.IsConnected() {
 		// Try to reconnect
 		if err := d.Connect(ctx); err != nil {
@@ -243,6 +254,11 @@ func (d *ModbusDriver) ReadPoints(ctx context.Context, points []model.Point) (ma
 
 // WritePoint writes a single point
 func (d *ModbusDriver) WritePoint(ctx context.Context, point model.Point, value any) error {
+	// 安全检查：确保 transport 已初始化
+	if d.transport == nil {
+		return fmt.Errorf("modbus transport not initialized, driver may not be properly initialized")
+	}
+	
 	if !d.transport.IsConnected() {
 		if err := d.Connect(ctx); err != nil {
 			return err
