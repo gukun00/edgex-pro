@@ -144,25 +144,56 @@ func (dc *DeviceCollector) DeviceLoop(dev *model.Device, d drv.Driver, ch *model
 	}
 
 	for {
-		select {
-		case <-config.Ctx.Done():
-			zap.L().Info("Device loop stopped: context cancelled", zap.String("device", dev.Name))
-			return
-		case <-dev.StopChan:
-			zap.L().Info("Device loop stopped: stop signal received", zap.String("device", dev.Name))
-			return
-		case <-ticker.C:
-			time.Sleep(offset)
-			if !config.ShouldCollectFn(node) {
-				zap.L().Debug("Device skipped collection",
-					zap.String("device", dev.Name),
-					zap.Any("state", node.Runtime.State),
-					zap.Time("next_retry", node.Runtime.NextRetryTime))
-				continue
-			}
+		// 在最外层添加 panic 恢复，确保循环永不退出
+		shouldBreak := false
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					zap.L().Error("Device loop recovered from panic, will continue next cycle",
+						zap.String("device", dev.Name),
+						zap.Any("panic", r),
+					)
+					// 标记为失败
+					if config.FinalizeCollectFn != nil {
+						collectCtx := &CollectContext{
+							TotalCmd:   len(dev.Points),
+							SuccessCmd: 0,
+							FailCmd:    len(dev.Points),
+							PanicOccur: true,
+						}
+						config.FinalizeCollectFn(node, collectCtx)
+					}
+				}
+			}()
 
-			// 执行采集，即使失败也不会退出循环
-			dc.CollectDevice(dev, d, ch, node, config)
+			select {
+			case <-config.Ctx.Done():
+				zap.L().Info("Device loop stopped: context cancelled", zap.String("device", dev.Name))
+				shouldBreak = true
+				return
+			case <-dev.StopChan:
+				zap.L().Info("Device loop stopped: stop signal received", zap.String("device", dev.Name))
+				shouldBreak = true
+				return
+			case <-ticker.C:
+				time.Sleep(offset)
+				if !config.ShouldCollectFn(node) {
+					zap.L().Debug("Device skipped collection",
+						zap.String("device", dev.Name),
+						zap.Any("state", node.Runtime.State),
+						zap.Time("next_retry", node.Runtime.NextRetryTime))
+					// 正常跳过，继续下一个周期
+					return
+				}
+
+				// 执行采集，即使失败也不会退出循环
+				dc.CollectDevice(dev, d, ch, node, config)
+			}
+		}()
+
+		// 如果需要退出循环，则 break
+		if shouldBreak {
+			break
 		}
 	}
 }
