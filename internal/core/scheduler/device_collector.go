@@ -115,11 +115,11 @@ func (dc *DeviceCollector) ValidateDeviceInterval(dev *model.Device) ValidateDev
 
 // DeviceLoopConfig 设备循环配置
 type DeviceLoopConfig struct {
-	Ctx              context.Context
-	StopChan         chan struct{}
-	ShouldCollectFn  ShouldCollectFunc
+	Ctx               context.Context
+	StopChan          chan struct{}
+	ShouldCollectFn   ShouldCollectFunc
 	FinalizeCollectFn FinalizeCollectFunc
-	PipelinePushFn   DataPipelinePush
+	PipelinePushFn    DataPipelinePush
 	DriverMutexGetter DriverMutexGetter
 }
 
@@ -144,16 +144,21 @@ func (dc *DeviceCollector) DeviceLoop(dev *model.Device, d drv.Driver, ch *model
 	}
 
 	for {
-		// 在最外层添加 panic 恢复，确保循环永不退出
+		// 在最外层添加 panic 恢复，确保单个设备的 panic 不会影响其他设备
+		// 注意：这里 recover 是为了隔离故障，不是掩盖 bug
+		// 真正的 bug 应该通过日志发现并修复
 		shouldBreak := false
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
-					zap.L().Error("Device loop recovered from panic, will continue next cycle",
+					// 记录详细的 panic 堆栈信息，便于定位和修复 bug
+					zap.L().Error("Device collection panicked - this indicates a bug that should be fixed",
 						zap.String("device", dev.Name),
+						zap.String("channel", ch.ID),
 						zap.Any("panic", r),
+						zap.Stack("stack_trace"), // 添加堆栈跟踪
 					)
-					// 标记为失败
+					// 标记为失败，触发设备状态管理
 					if config.FinalizeCollectFn != nil {
 						collectCtx := &CollectContext{
 							TotalCmd:   len(dev.Points),
@@ -163,6 +168,11 @@ func (dc *DeviceCollector) DeviceLoop(dev *model.Device, d drv.Driver, ch *model
 						}
 						config.FinalizeCollectFn(node, collectCtx)
 					}
+					// 注意：这里不退出循环，因为：
+					// 1. 单个设备故障不应影响同一通道下的其他设备
+					// 2. 用户可以看到设备离线，但网关整体仍在运行
+					// 3. 如果是临时性问题（如网络抖动），下一个周期可能恢复
+					// 4. 真正的 bug 会通过日志被发现和修复
 				}
 			}()
 
@@ -191,7 +201,7 @@ func (dc *DeviceCollector) DeviceLoop(dev *model.Device, d drv.Driver, ch *model
 			}
 		}()
 
-		// 如果需要退出循环，则 break
+		// 只有在明确需要退出时才 break（收到停止信号）
 		if shouldBreak {
 			break
 		}
@@ -249,7 +259,9 @@ func (dc *DeviceCollector) CollectDevice(dev *model.Device, d drv.Driver, ch *mo
 			timeout = 10 * time.Second
 		}
 	} else if node.Runtime.State != NodeStateOnline {
-		timeout = 200 * time.Millisecond
+		// 离线设备需要更长的超时时间，以便重连机制能够完成多次重试
+		// Connect() 使用指数退避重试（1s, 2s, 4s...），200ms 太短会导致重连被取消
+		timeout = 10 * time.Second
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)

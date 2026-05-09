@@ -258,22 +258,50 @@ CREATE TABLE IF NOT EXISTS northbound_tdengine (
 );
 
 -- ============================================
--- 5. 索引（优化查询性能）
+-- 5. 边缘计算规则表
 -- ============================================
 
--- 5.1 南向配置索引
+-- 5.1 边缘规则表 (edge_rules)
+CREATE TABLE IF NOT EXISTS edge_rules (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,              -- threshold, calculation, state, window
+    enable BOOLEAN NOT NULL DEFAULT 0,
+    priority INTEGER DEFAULT 0,
+    check_interval TEXT,             -- e.g. "5s", "1m"
+    trigger_mode TEXT DEFAULT 'always', -- always, on_change
+    sources TEXT,                    -- JSON array of RuleSource
+    trigger_logic TEXT DEFAULT 'AND',   -- AND, OR, EXPR
+    condition TEXT,                  -- Boolean Expression
+    expression TEXT,                 -- Calculation Expression
+    actions TEXT,                    -- JSON array of RuleAction
+    window_config TEXT,              -- JSON WindowConfig (optional)
+    state_config TEXT,               -- JSON StateConfig (optional)
+    create_time TEXT DEFAULT (datetime('now')),
+    update_time TEXT DEFAULT (datetime('now'))
+);
+
+-- 5.2 边缘规则索引
+CREATE INDEX IF NOT EXISTS idx_edge_rules_enable ON edge_rules(enable);
+CREATE INDEX IF NOT EXISTS idx_edge_rules_type ON edge_rules(type);
+
+-- ============================================
+-- 6. 索引（优化查询性能）
+-- ============================================
+
+-- 6.1 南向配置索引
 CREATE INDEX IF NOT EXISTS idx_devices_channel_id ON devices(channel_id);
 CREATE INDEX IF NOT EXISTS idx_points_device_id ON points(device_id);
 CREATE INDEX IF NOT EXISTS idx_points_channel_id ON points(channel_id);
 CREATE INDEX IF NOT EXISTS idx_points_channel_device ON points(channel_id, device_id);
 
--- 5.2 数据历史索引
+-- 6.2 数据历史索引
 CREATE INDEX IF NOT EXISTS idx_data_history_device_id ON data_history(device_id);
 CREATE INDEX IF NOT EXISTS idx_data_history_point_id ON data_history(point_id, device_id);
 CREATE INDEX IF NOT EXISTS idx_data_history_timestamp ON data_history(timestamp);
 CREATE INDEX IF NOT EXISTS idx_data_history_channel_device ON data_history(channel_id, device_id, timestamp);
 
--- 5.3 北向配置索引
+-- 6.3 北向配置索引
 CREATE INDEX IF NOT EXISTS idx_northbound_mqtt_enable ON northbound_mqtt(enable);
 CREATE INDEX IF NOT EXISTS idx_northbound_http_enable ON northbound_http(enable);
 CREATE INDEX IF NOT EXISTS idx_northbound_opcua_enable ON northbound_opcua(enable);
@@ -281,10 +309,10 @@ CREATE INDEX IF NOT EXISTS idx_northbound_sparkplug_b_enable ON northbound_spark
 CREATE INDEX IF NOT EXISTS idx_northbound_tdengine_enable ON northbound_tdengine(enable);
 
 -- ============================================
--- 6. 示例数据（可选）
+-- 7. 示例数据（可选）
 -- ============================================
 
--- 6.1 插入 IEC 104 通道示例
+-- 7.1 插入 IEC 104 通道示例
 INSERT OR REPLACE INTO channels (
     id, name, protocol, enable, config,
     fail_count, success_count, state, update_time
@@ -298,7 +326,7 @@ INSERT OR REPLACE INTO channels (
     datetime('now')
 );
 
--- 6.2 插入 RTU 设备示例
+-- 7.2 插入 RTU 设备示例
 INSERT OR REPLACE INTO devices (
     id, channel_id, name, enable, interval, config,
     storage_enable, storage_strategy, storage_interval, storage_max_records,
@@ -316,7 +344,7 @@ INSERT OR REPLACE INTO devices (
     datetime('now')
 );
 
--- 6.3 插入 IEC 104 点位示例
+-- 7.3 插入 IEC 104 点位示例
 INSERT OR REPLACE INTO points (
     id, device_id, channel_id, name, address, data_type, scale, offset, unit, readwrite
 ) VALUES 

@@ -109,10 +109,15 @@ func (conn *Connection) GetDB() *sql.DB {
 	return conn.db
 }
 
-// EnsureSuperTable 确保超级表存在
+// EnsureSuperTable 确保超级表存在（公开方法，会加锁）
 func (conn *Connection) EnsureSuperTable() error {
 	conn.mu.Lock()
 	defer conn.mu.Unlock()
+	return conn.ensureSuperTableInternal()
+}
+
+// ensureSuperTableInternal 确保超级表存在（内部方法，调用者必须已持有conn.mu锁）
+func (conn *Connection) ensureSuperTableInternal() error {
 
 	if conn.db == nil {
 		return fmt.Errorf("database connection not established")
@@ -130,12 +135,13 @@ func (conn *Connection) EnsureSuperTable() error {
 	tagCount, err := conn.checkSuperTableTags(superTable)
 	if err != nil {
 		zap.L().Warn("Failed to check super table tags, will recreate", zap.Error(err))
-		// 如果检查失败，尝试删除并重建
-		conn.dropSuperTable(superTable)
 	} else if tagCount != 7 {
 		// 标签数量不匹配，提示并退出
 		zap.L().Warn("Super table tag count mismatch, expected 7, got %d. Will recreate.", zap.Int("current_tags", tagCount))
-		return fmt.Errorf("super table tag count mismatch, expected 7, got %d. Will recreate", tagCount)
+	} else {
+		//成功创建超表
+		zap.L().Info("Super table create success and has correct tags")
+		return nil
 	}
 
 	// Create super table if not exists
@@ -157,10 +163,18 @@ func (conn *Connection) EnsureSuperTable() error {
 
 	_, err = conn.db.Exec(createSQL)
 	if err != nil {
+		// 如果是“已存在”的错误，忽略它
+		if strings.Contains(err.Error(), "already exists") ||
+			strings.Contains(err.Error(), "Conflict transaction") {
+			zap.L().Info("Super table already exists or conflict detected, skipping creation",
+				zap.String("table", superTable),
+				zap.Error(err))
+			return nil
+		}
 		return fmt.Errorf("failed to create super table: %w", err)
 	}
 
-	zap.L().Info("Super table ensured", zap.String("table", superTable))
+	zap.L().Info("Super table created successfully", zap.String("table", superTable))
 	return nil
 }
 
@@ -259,7 +273,10 @@ func (conn *Connection) BatchWrite(values []model.Value) error {
 
 	// Build batch INSERT statement
 	sql := conn.buildBatchInsert(values, superTable, tablePrefix)
-	zap.L().Info("TDengine batch write SQL", zap.String("sql", sql), zap.Int("value_count", len(values)))
+	zap.L().Debug("TDengine batch write SQL",
+		zap.String("sql", sql),
+		zap.Int("value_count", len(values)),
+		zap.String("super_table", superTable))
 
 	// Execute with retry
 	var err error
@@ -268,14 +285,43 @@ func (conn *Connection) BatchWrite(values []model.Value) error {
 		if err == nil {
 			break
 		}
+
+		// 检查是否是“表不存在”错误
+		errMsg := err.Error()
+		if strings.Contains(errMsg, "Table does not exist") || strings.Contains(errMsg, "0x2603") {
+			zap.L().Warn("TDengine table does not exist, recreating super table",
+				zap.String("super_table", superTable),
+				zap.Int("attempt", i+1))
+
+			// 尝试重新创建超表（调用内部方法，避免死锁）
+			if recreateErr := conn.ensureSuperTableInternal(); recreateErr != nil {
+				zap.L().Error("Failed to recreate super table",
+					zap.String("super_table", superTable),
+					zap.Error(recreateErr))
+			} else {
+				zap.L().Info("Super table recreated successfully, will retry write",
+					zap.String("super_table", superTable))
+			}
+		}
+
 		zap.L().Warn("TDengine write failed, retrying",
 			zap.Int("attempt", i+1),
 			zap.Int("max_retries", maxRetries),
-			zap.Error(err))
+			zap.Error(err),
+			zap.String("super_table", superTable),
+			zap.Int("value_count", len(values)),
+			zap.String("sql", sql),
+		)
 		time.Sleep(time.Duration(i+1) * time.Second)
 	}
 
 	if err != nil {
+		// 输出更详细的错误信息
+		zap.L().Error("Failed to write to TDengine after retries",
+			zap.Error(err),
+			zap.Int("count", len(values)),
+			zap.String("super_table", superTable),
+			zap.String("table_prefix", tablePrefix))
 		return fmt.Errorf("failed to write to TDengine after %d retries: %w", maxRetries, err)
 	}
 
@@ -318,13 +364,13 @@ func (conn *Connection) buildBatchInsert(values []model.Value, superTable, table
 		sb.WriteString(fmt.Sprintf("%s USING %s TAGS ('%s', '%s', '%s', '%s', '%s', '%s', '%s') VALUES (%d, %d, %.6f) ",
 			tableName,
 			superTable,
-			sanitizeTagValue(v.DeviceID),
-			sanitizeTagValue(v.PointID),
-			sanitizeTagValue(v.ChannelID),
-			sanitizeTagValue(v.TagName),
-			sanitizeTagValue(v.TagDesc),
-			sanitizeTagValue(v.TagUnit),
-			sanitizeTagValue(tagInfo),
+			escapeSQLString(v.DeviceID),
+			escapeSQLString(v.PointID),
+			escapeSQLString(v.ChannelID),
+			escapeSQLString(v.TagName),
+			escapeSQLString(v.TagDesc),
+			escapeSQLString(v.TagUnit),
+			escapeSQLString(tagInfo),
 			ts,
 			sts,
 			floatVal,
@@ -391,6 +437,18 @@ func sanitizeTableName(name string) string {
 }
 
 // sanitizeTagValue 清理标签值（转义单引号）
+// Deprecated: Use escapeSQLString instead
 func sanitizeTagValue(value string) string {
 	return strings.ReplaceAll(value, "'", "\\'")
+}
+
+// escapeSQLString 正确转义SQL字符串，防止注入和语法错误
+func escapeSQLString(s string) string {
+	// 转义顺序很重要：先转义反斜杠，再转义其他字符
+	s = strings.ReplaceAll(s, "\\", "\\\\") // \ -> \\
+	s = strings.ReplaceAll(s, "'", "\\'")   // ' -> \'
+	s = strings.ReplaceAll(s, "\n", "\\n")  // 换行符
+	s = strings.ReplaceAll(s, "\r", "\\r")  // 回车符
+	s = strings.ReplaceAll(s, "\t", "\\t")  // 制表符
+	return s
 }

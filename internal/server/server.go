@@ -286,56 +286,56 @@ func (s *Server) setupRoutes() {
 	api.Get("/northbound/config", s.getNorthboundConfig) // 获取所有北向配置
 
 	// ===== MQTT 配置管理 =====
-	api.Get("/northbound/mqtt", s.getMQTTConfigs)             // 获取所有MQTT配置
-	api.Post("/northbound/mqtt", s.createMQTTConfig)          // 创建MQTT配置
-	api.Get("/northbound/mqtt/:id", s.getMQTTConfig)          // 获取单个MQTT配置
-	api.Put("/northbound/mqtt/:id", s.updateMQTTConfig)       // 更新MQTT配置
-	api.Delete("/northbound/mqtt/:id", s.deleteMQTTConfig)    // 删除MQTT配置
-	api.Get("/northbound/mqtt/:id/stats", s.getMQTTStats)     // 获取MQTT统计信息
-	api.Post("/northbound/mqtt/:id/start", s.startMQTTClient)      // 启动MQTT客户端
-	api.Post("/northbound/mqtt/:id/stop", s.stopMQTTClient)        // 停止MQTT客户端
-	api.Get("/northbound/mqtt/:id/status", s.getMQTTClientStatus)  // 获取MQTT客户端状态
+	api.Get("/northbound/mqtt", s.getMQTTConfigs)                 // 获取所有MQTT配置
+	api.Post("/northbound/mqtt", s.createMQTTConfig)              // 创建MQTT配置
+	api.Get("/northbound/mqtt/:id", s.getMQTTConfig)              // 获取单个MQTT配置
+	api.Put("/northbound/mqtt/:id", s.updateMQTTConfig)           // 更新MQTT配置
+	api.Delete("/northbound/mqtt/:id", s.deleteMQTTConfig)        // 删除MQTT配置
+	api.Get("/northbound/mqtt/:id/stats", s.getMQTTStats)         // 获取MQTT统计信息
+	api.Post("/northbound/mqtt/:id/start", s.startMQTTClient)     // 启动MQTT客户端
+	api.Post("/northbound/mqtt/:id/stop", s.stopMQTTClient)       // 停止MQTT客户端
+	api.Get("/northbound/mqtt/:id/status", s.getMQTTClientStatus) // 获取MQTT客户端状态
 
 	// ===== HTTP 配置管理 =====
-	api.Get("/northbound/http", s.getHTTPConfigs)             // 获取所有HTTP配置
-	api.Post("/northbound/http", s.createHTTPConfig)          // 创建HTTP配置
-	api.Get("/northbound/http/:id", s.getHTTPConfig)          // 获取单个HTTP配置
-	api.Put("/northbound/http/:id", s.updateHTTPConfig)       // 更新HTTP配置
-	api.Delete("/northbound/http/:id", s.deleteHTTPConfig)    // 删除HTTP配置
-	api.Post("/northbound/http/:id/start", s.startHTTPClient)      // 启动HTTP客户端
-	api.Post("/northbound/http/:id/stop", s.stopHTTPClient)        // 停止HTTP客户端
-	api.Get("/northbound/http/:id/status", s.getHTTPClientStatus)  // 获取HTTP客户端状态
+	api.Get("/northbound/http", s.getHTTPConfigs)                 // 获取所有HTTP配置
+	api.Post("/northbound/http", s.createHTTPConfig)              // 创建HTTP配置
+	api.Get("/northbound/http/:id", s.getHTTPConfig)              // 获取单个HTTP配置
+	api.Put("/northbound/http/:id", s.updateHTTPConfig)           // 更新HTTP配置
+	api.Delete("/northbound/http/:id", s.deleteHTTPConfig)        // 删除HTTP配置
+	api.Post("/northbound/http/:id/start", s.startHTTPClient)     // 启动HTTP客户端
+	api.Post("/northbound/http/:id/stop", s.stopHTTPClient)       // 停止HTTP客户端
+	api.Get("/northbound/http/:id/status", s.getHTTPClientStatus) // 获取HTTP客户端状态
 
 	// ===== OPC UA 配置管理 =====
-	api.Get("/northbound/opcua", s.getOPCUAConfigs)             // 获取所有OPC UA配置
-	api.Post("/northbound/opcua", s.createOPCUAConfig)          // 创建OPC UA配置
-	api.Get("/northbound/opcua/:id", s.getOPCUAConfig)          // 获取单个OPC UA配置
-	api.Put("/northbound/opcua/:id", s.updateOPCUAConfig)       // 更新OPC UA配置
+	api.Get("/northbound/opcua", s.getOPCUAConfigs)       // 获取所有OPC UA配置
+	api.Post("/northbound/opcua", s.createOPCUAConfig)    // 创建OPC UA配置
+	api.Get("/northbound/opcua/:id", s.getOPCUAConfig)    // 获取单个OPC UA配置
+	api.Put("/northbound/opcua/:id", s.updateOPCUAConfig) // 更新OPC UA配置
 	api.Delete("/northbound/opcua/:id", s.deleteOPCUAConfig)
 	api.Get("/northbound/opcua/:id/stats", s.getOPCUAStats)
-	api.Post("/northbound/opcua/:id/start", s.startOPCUAServer)      // 启动OPC UA服务器
-	api.Post("/northbound/opcua/:id/stop", s.stopOPCUAServer)        // 停止OPC UA服务器
-	api.Get("/northbound/opcua/:id/status", s.getOPCUAServerStatus)  // 获取OPC UA服务器状态
+	api.Post("/northbound/opcua/:id/start", s.startOPCUAServer)     // 启动OPC UA服务器
+	api.Post("/northbound/opcua/:id/stop", s.stopOPCUAServer)       // 停止OPC UA服务器
+	api.Get("/northbound/opcua/:id/status", s.getOPCUAServerStatus) // 获取OPC UA服务器状态
 
 	// ===== Sparkplug B 配置管理 =====
-	api.Get("/northbound/sparkplug_b", s.getSparkplugBConfigs)             // 获取所有Sparkplug B配置
-	api.Post("/northbound/sparkplug_b", s.createSparkplugBConfig)          // 创建Sparkplug B配置
-	api.Get("/northbound/sparkplug_b/:id", s.getSparkplugBConfig)          // 获取单个Sparkplug B配置
-	api.Put("/northbound/sparkplug_b/:id", s.updateSparkplugBConfig)       // 更新Sparkplug B配置
+	api.Get("/northbound/sparkplug_b", s.getSparkplugBConfigs)       // 获取所有Sparkplug B配置
+	api.Post("/northbound/sparkplug_b", s.createSparkplugBConfig)    // 创建Sparkplug B配置
+	api.Get("/northbound/sparkplug_b/:id", s.getSparkplugBConfig)    // 获取单个Sparkplug B配置
+	api.Put("/northbound/sparkplug_b/:id", s.updateSparkplugBConfig) // 更新Sparkplug B配置
 	api.Delete("/northbound/sparkplug_b/:id", s.deleteSparkplugBConfig)
-	api.Post("/northbound/sparkplug_b/:id/start", s.startSparkplugBClient)      // 启动Sparkplug B客户端
-	api.Post("/northbound/sparkplug_b/:id/stop", s.stopSparkplugBClient)        // 停止Sparkplug B客户端
-	api.Get("/northbound/sparkplug_b/:id/status", s.getSparkplugBClientStatus)  // 获取Sparkplug B客户端状态
+	api.Post("/northbound/sparkplug_b/:id/start", s.startSparkplugBClient)     // 启动Sparkplug B客户端
+	api.Post("/northbound/sparkplug_b/:id/stop", s.stopSparkplugBClient)       // 停止Sparkplug B客户端
+	api.Get("/northbound/sparkplug_b/:id/status", s.getSparkplugBClientStatus) // 获取Sparkplug B客户端状态
 
 	// ===== TDengine 配置管理 =====
-	api.Get("/northbound/tdengine", s.getTDengineConfigs)           // 获取所有TDengine配置
-	api.Post("/northbound/tdengine", s.createTDengineConfig)        // 创建TDengine配置
-	api.Get("/northbound/tdengine/:id", s.getTDengineConfig)        // 获取单个TDengine配置
-	api.Put("/northbound/tdengine/:id", s.updateTDengineConfig)     // 更新TDengine配置
+	api.Get("/northbound/tdengine", s.getTDengineConfigs)       // 获取所有TDengine配置
+	api.Post("/northbound/tdengine", s.createTDengineConfig)    // 创建TDengine配置
+	api.Get("/northbound/tdengine/:id", s.getTDengineConfig)    // 获取单个TDengine配置
+	api.Put("/northbound/tdengine/:id", s.updateTDengineConfig) // 更新TDengine配置
 	api.Delete("/northbound/tdengine/:id", s.deleteTDengineConfig)
-	api.Post("/northbound/tdengine/:id/start", s.startTDengineClient)      // 启动TDengine客户端
-	api.Post("/northbound/tdengine/:id/stop", s.stopTDengineClient)        // 停止TDengine客户端
-	api.Get("/northbound/tdengine/:id/status", s.getTDengineClientStatus)  // 获取TDengine客户端状态
+	api.Post("/northbound/tdengine/:id/start", s.startTDengineClient)     // 启动TDengine客户端
+	api.Post("/northbound/tdengine/:id/stop", s.stopTDengineClient)       // 停止TDengine客户端
+	api.Get("/northbound/tdengine/:id/status", s.getTDengineClientStatus) // 获取TDengine客户端状态
 
 	api.Get("/points", s.getAllPoints)
 
@@ -562,6 +562,16 @@ func (s *Server) getDashboardSummary(c *fiber.Ctx) error {
 
 // getChannels 获取所有采集通道
 func (s *Server) getChannels(c *fiber.Ctx) error {
+	if s.cm == nil {
+		return c.Status(503).JSON(fiber.Map{"error": "Channel manager not initialized"})
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			zap.L().Error("getChannels panic recovered", zap.Any("panic", r))
+		}
+	}()
+
 	channels := s.cm.GetChannels()
 	return c.JSON(channels)
 }

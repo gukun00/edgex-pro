@@ -208,7 +208,7 @@
     </a-spin>
 
     <!-- Add/Edit Dialog -->
-    <a-modal v-model:visible="dialog.show" :title="dialog.isEdit ? '编辑通道' : '添加通道'" :width="1100" @before-ok="saveChannel">
+    <a-modal v-model:visible="dialog.show" :title="dialog.isEdit ? '编辑通道' : '添加通道'" :width="1100" @before-ok="saveChannel" :mask-closable="false">
       <a-form :model="dialog.form" layout="horizontal" :label-col-props="{ span: 6 }" :wrapper-col-props="{ span: 18 }">
         <a-form-item field="id" label="ID" required>
           <a-input v-model="dialog.form.id" :disabled="dialog.isEdit" placeholder="请输入ID">

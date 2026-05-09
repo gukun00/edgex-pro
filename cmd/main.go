@@ -21,9 +21,9 @@ import (
 	"edge-gateway/internal/sqlite"
 	"edge-gateway/internal/storage"
 	"flag"
+	"fmt"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -31,23 +31,23 @@ import (
 )
 
 func main() {
-	// Parse command-line flags
-	confDir := flag.String("conf", "conf", "Path to configuration directory")
+	// Parse command line flags
+	confDir := flag.String("conf", "conf", "Configuration directory")
 	flag.Parse()
+
+	// Load configuration from files
+	cfgManager, err := config.NewConfigManager(*confDir)
+	if err != nil {
+		zap.L().Fatal("Failed to load configuration", zap.Error(err))
+	}
+	cfg := cfgManager.GetConfig()
 
 	// Create LogBroadcaster
 	logBroadcaster := logger.NewLogBroadcaster()
 
 	// Init Logger (Console only for startup)
-	logger.InitLogger("info", "", nil)
-	zap.L().Info("Starting Industrial Edge Gateway...")
-
-	// 1. Load Config using ConfigManager
-	cfgManager, err := config.NewConfigManager(*confDir)
-	if err != nil {
-		zap.L().Fatal("Failed to load config", zap.Error(err))
-	}
-	cfg := cfgManager.GetConfig()
+	logger.InitLogger(cfg.Server.LogLevel, "", nil)
+	zap.L().Info("Starting Industrial Edge Gateway...", zap.String("log_level", cfg.Server.LogLevel))
 
 	// Re-init Logger with config and broadcaster
 	// Ensure logs directory exists
@@ -57,8 +57,8 @@ func main() {
 	logger.InitLogger(cfg.Server.LogLevel, "logs/gateway.log", logBroadcaster)
 	zap.L().Info("Logger initialized", zap.String("level", cfg.Server.LogLevel), zap.String("file", "logs/gateway.log"))
 
-	// 2. Init Storage
-	store, err := storage.NewStorage(cfg.Storage.Path)
+	// 2. Init Storage (使用默认路径)
+	store, err := storage.NewStorage("data/gateway.db")
 	if err != nil {
 		zap.L().Warn("Failed to init storage (continuing without storage)", zap.Error(err))
 		store = nil
@@ -80,17 +80,18 @@ func main() {
 
 	// Init Edge Compute Engine
 	ecm := edge.NewEngine(pl, store, func(rules []model.EdgeRule) error {
-		cfg.EdgeRules = rules
-		return config.SaveConfig(*confDir, cfg)
+		// 规则已保存到数据库，此回调仅用于日志记录
+		zap.L().Info("Edge rules updated", zap.Int("count", len(rules)))
+		return nil
 	})
-	ecm.LoadRules(cfg.EdgeRules)
+	// 从数据库加载规则并启动引擎
 	ecm.Start()
 
 	// 4. Init Channel Manager (Before Northbound)
 	cm := managers.NewChannelManager(pl)
 
 	// 5. Init Northbound Manager
-	nbm := managers.NewNorthboundManager(cfg.Northbound, pl, cm, store)
+	nbm := managers.NewNorthboundManager(model.NorthboundConfig{}, pl, cm, store)
 	nbm.SetChannelManager(cm)
 	cm.SetStatusHandler(func(deviceID string, status int) {
 		nbm.OnDeviceStatusChange(deviceID, status)
@@ -100,7 +101,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := nbm.LoadConfigFromDB(ctx); err != nil {
-		zap.L().Warn("从数据库加载北向配置失败，使用配置文件", zap.Error(err))
+		zap.L().Warn("从数据库加载北向配置失败", zap.Error(err))
 	} else {
 		zap.L().Info("从数据库加载北向配置成功")
 	}
@@ -113,12 +114,6 @@ func main() {
 
 	// Init Device Storage Manager
 	dsm := managers.NewDeviceStorageManager(store, pl)
-	// Initialize with loaded config
-	for _, ch := range cfg.Channels {
-		for _, dev := range ch.Devices {
-			dsm.UpdateDeviceConfig(dev.ID, dev.Storage)
-		}
-	}
 
 	// 4. Init Web Server
 	srv := server.NewServer(cm, store, pl, nbm, ecm, sm, dsm, logBroadcaster)
@@ -144,36 +139,27 @@ func main() {
 			zap.L().Info("从数据库加载通道", zap.Int("count", len(dbChans)))
 			channelsToStart = dbChans
 		} else {
-			zap.L().Warn("从数据库加载通道失败,使用配置文件", zap.Error(dbErr))
-			// 降级:使用配置文件
-			for i := range cfg.Channels {
-				channelsToStart = append(channelsToStart, &cfg.Channels[i])
-			}
+			zap.L().Warn("从数据库加载通道失败", zap.Error(dbErr))
 		}
 	} else {
-		zap.L().Warn("创建 ChannelService 失败,使用配置文件", zap.Error(err))
-		// 降级:使用配置文件
-		for i := range cfg.Channels {
-			channelsToStart = append(channelsToStart, &cfg.Channels[i])
-		}
+		zap.L().Warn("创建 ChannelService 失败。", zap.Error(err))
 	}
 
 	// 启动所有通道
 	for _, ch := range channelsToStart {
+		// 从数据库加载的通道已经包含完整数据，直接启动采集即可
+		// AddChannel() 用于运行时动态添加通道（会重复持久化），这里不需要
+
+		// 只有启用的通道才启动采集
 		if !ch.Enable {
-			zap.L().Info("通道已禁用,跳过", zap.String("channel", ch.Name))
+			zap.L().Info("通道已禁用，已加载但不启动。请在 UI 中启用该通道以开始采集",
+				zap.String("channel", ch.Name),
+				zap.String("channel_id", ch.ID))
 			continue
 		}
 
-		// 添加通道到管理器
-		err := cm.AddChannel(ch)
-		if err != nil {
-			zap.L().Error("Failed to add channel", zap.String("channel", ch.Name), zap.Error(err))
-			continue
-		}
-
-		// 启动通道采集
-		err = cm.StartChannel(ch.ID)
+		// 启动通道采集（内部会自动处理驱动初始化和设备注册）
+		err := cm.StartChannel(ch.ID)
 		if err != nil {
 			zap.L().Error("Failed to start channel", zap.String("channel", ch.Name), zap.Error(err))
 		}
@@ -185,46 +171,14 @@ func main() {
 
 	// 6. Start Web Server
 	go func() {
-		port := 8080
-		if cfg.Server.Port != 0 {
-			port = cfg.Server.Port
-		}
-		addr := ":" + strconv.Itoa(port)
-		zap.L().Info("Web server starting", zap.String("addr", addr))
+		addr := fmt.Sprintf(":%d", cfg.Server.Port) // 从 server.yaml 读取端口
+		zap.L().Info("Web server starting", zap.String("addr", addr), zap.Int("port", cfg.Server.Port))
 		if err := srv.Start(addr); err != nil {
 			zap.L().Fatal("Web server failed", zap.Error(err))
 		}
 	}()
 
-	// 7. Start config watcher for hot reload
-	cfgManager.StartWatch(5 * time.Second)
-
-	// 8. Handle config reload
-	go func() {
-		for range cfgManager.ReloadChan {
-			zap.L().Info("Config reloaded, updating components...")
-			newCfg := cfgManager.GetConfig()
-
-			// Update Edge Compute rules
-			ecm.LoadRules(newCfg.EdgeRules)
-
-			// Update Northbound config
-			nbm.UpdateConfig(newCfg.Northbound)
-
-			// Update channels (add new ones, remove old ones, update existing ones)
-			// This would require more complex logic, but for now we'll just log
-			zap.L().Info("Channels config updated", zap.Int("count", len(newCfg.Channels)))
-
-			// Update device storage configs
-			for _, ch := range newCfg.Channels {
-				for _, dev := range ch.Devices {
-					dsm.UpdateDeviceConfig(dev.ID, dev.Storage)
-				}
-			}
-		}
-	}()
-
-	// 9. Wait for shutdown signal
+	// 7. Wait for shutdown signal
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 	<-sigChan

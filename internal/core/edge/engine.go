@@ -1,16 +1,15 @@
-// Package edge implements the edge computing engine for rule evaluation and execution.
-// It provides a high-performance rule engine with worker pools, expression evaluation,
-// and various action types (MQTT, device control, logging).
 package edge
 
 import (
 	"context"
 	"edge-gateway/internal/core/pipeline"
 	"edge-gateway/internal/model"
+	"edge-gateway/internal/sqlite"
 	"edge-gateway/internal/storage"
 	"fmt"
 	"log"
 	"sync"
+	"time"
 )
 
 type ruleTask struct {
@@ -153,6 +152,11 @@ func (e *Engine) SetActionHook(hook func(ruleID string, action model.RuleAction,
 
 // Start starts the edge computing engine.
 func (e *Engine) Start() {
+	// Load rules from database
+	if err := e.loadRulesFromDB(); err != nil {
+		log.Printf("Warning: Failed to load rules from database: %v", err)
+	}
+
 	// Restore state from DB
 	e.restoreState()
 
@@ -209,6 +213,12 @@ func (e *Engine) UpsertRule(rule model.EdgeRule) error {
 	// Add new index
 	e.indexRule(rule)
 
+	// Save to database
+	if err := e.saveRuleToDB(rule); err != nil {
+		log.Printf("Warning: Failed to save rule to database: %v", err)
+		// Continue anyway, rule is in memory
+	}
+
 	return e.persist()
 }
 
@@ -223,6 +233,12 @@ func (e *Engine) DeleteRule(id string) error {
 
 	e.removeFromIndex(id)
 	delete(e.rules, id)
+
+	// Delete from database
+	if err := e.deleteRuleFromDB(id); err != nil {
+		log.Printf("Warning: Failed to delete rule from database: %v", err)
+		// Continue anyway, rule is removed from memory
+	}
 
 	return e.persist()
 }
@@ -249,6 +265,62 @@ func (e *Engine) persist() error {
 		rules = append(rules, r)
 	}
 	return e.saveFunc(rules)
+}
+
+// loadRulesFromDB loads edge rules from SQLite database
+func (e *Engine) loadRulesFromDB() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	repo, err := sqlite.NewEdgeRuleRepository()
+	if err != nil {
+		return fmt.Errorf("failed to create edge rule repository: %w", err)
+	}
+
+	rules, err := repo.GetAllRules(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to load rules from database: %w", err)
+	}
+
+	if len(rules) > 0 {
+		e.mu.Lock()
+		for _, rule := range rules {
+			e.rules[rule.ID] = rule
+		}
+		e.rebuildIndex()
+		e.mu.Unlock()
+		log.Printf("Loaded %d edge rules from database", len(rules))
+	} else {
+		log.Println("No edge rules found in database")
+	}
+
+	return nil
+}
+
+// saveRuleToDB saves a single rule to SQLite database
+func (e *Engine) saveRuleToDB(rule model.EdgeRule) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	repo, err := sqlite.NewEdgeRuleRepository()
+	if err != nil {
+		return fmt.Errorf("failed to create edge rule repository: %w", err)
+	}
+
+	return repo.UpsertRule(ctx, rule)
+}
+
+// deleteRuleFromDB deletes a rule from SQLite database
+func (e *Engine) deleteRuleFromDB(id string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	repo, err := sqlite.NewEdgeRuleRepository()
+	if err != nil {
+		return fmt.Errorf("failed to create edge rule repository: %w", err)
+	}
+
+	return repo.DeleteRule(ctx, id)
 }
 
 // sanitizeRule removes redundant UI data from rule actions.

@@ -67,7 +67,7 @@ func (sm *SystemManager) UpdateConfig(newConfig model.SystemConfig) error {
 		return fmt.Errorf("failed to save system config: %v", err)
 	}
 
-	// Apply changes (Mocking the system calls)
+	// Apply changes
 	go sm.applyConfig(newConfig)
 
 	return nil

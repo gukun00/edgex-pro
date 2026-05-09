@@ -193,9 +193,23 @@ func (cm *ChannelManager) AddChannel(ch *model.Channel) error {
 
 	// Persist to SQLite first (ensure data safety before updating cache)
 	if cm.channelService != nil {
-		if err := cm.channelService.CreateChannel(cm.ctx, ch); err != nil {
-			zap.L().Error("Failed to save channel to database", zap.String("channel", ch.Name), zap.Error(err))
-			return fmt.Errorf("failed to persist channel: %w", err)
+		// 先检查通道是否已存在
+		existingCh, err := cm.channelService.GetChannelWithDevices(cm.ctx, ch.ID)
+		if err == nil && existingCh != nil {
+			// 通道已存在，使用 UpdateChannel
+			zap.L().Debug("Channel already exists in database, updating",
+				zap.String("channel", ch.Name),
+				zap.String("channel_id", ch.ID))
+			if err := cm.channelService.UpdateChannel(cm.ctx, ch); err != nil {
+				zap.L().Error("Failed to update channel in database", zap.String("channel", ch.Name), zap.Error(err))
+				return fmt.Errorf("failed to update channel: %w", err)
+			}
+		} else {
+			// 通道不存在，创建新通道
+			if err := cm.channelService.CreateChannel(cm.ctx, ch); err != nil {
+				zap.L().Error("Failed to save channel to database", zap.String("channel", ch.Name), zap.Error(err))
+				return fmt.Errorf("failed to persist channel: %w", err)
+			}
 		}
 	}
 
@@ -293,15 +307,15 @@ func (cm *ChannelManager) UpdateChannel(ch *model.Channel) error {
 	if ch.Enable {
 		cm.mu.Unlock() // 释放锁，让 StartChannel 可以获取锁
 		if err := cm.StartChannel(ch.ID); err != nil {
-			zap.L().Warn("Failed to auto-restart channel after update", 
-				zap.String("channel", ch.Name), 
+			zap.L().Warn("Failed to auto-restart channel after update",
+				zap.String("channel", ch.Name),
 				zap.Error(err))
 			// 不返回错误，因为更新本身已经成功
 		}
 		cm.mu.Lock()
 	}
 
-	zap.L().Info("Channel updated successfully", 
+	zap.L().Info("Channel updated successfully",
 		zap.String("channel", ch.Name),
 		zap.String("protocol", ch.Protocol),
 		zap.Int("device_count", len(ch.Devices)),
@@ -459,11 +473,12 @@ func (cm *ChannelManager) StartChannel(channelID string) error {
 			continue
 		}
 
-		// 获取设备节点
+		// 确保设备节点已注册（如果不存在则创建）
 		node := cm.stateManager.GetNode(devCopy.ID)
 		if node == nil {
-			zap.L().Warn("Device node not found in state manager", zap.String("device", devCopy.Name))
-			continue
+			// 节点不存在，注册新节点
+			node = cm.stateManager.RegisterNode(devCopy.ID, devCopy.Name)
+			zap.L().Info("Device node registered", zap.String("device", devCopy.Name), zap.String("device_id", devCopy.ID))
 		}
 
 		// 转换节点类型

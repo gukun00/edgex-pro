@@ -181,6 +181,7 @@ func (d *ModbusDriver) Init(config model.DriverConfig) error {
 	}
 
 	// Perform a quick MTU probe with timeout to adjust scheduler max packet size
+	//降级策略，尝试获取 MTU，如果超时未获取到结果，则降级为默认值（32）
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -200,7 +201,7 @@ func (d *ModbusDriver) Connect(ctx context.Context) error {
 	if d.transport == nil {
 		return fmt.Errorf("modbus transport not initialized, driver may not be properly initialized")
 	}
-	
+
 	err := d.transport.Connect(ctx)
 	if err != nil {
 		d.state.OnFailure()
@@ -230,7 +231,7 @@ func (d *ModbusDriver) ReadPoints(ctx context.Context, points []model.Point) (ma
 	if d.transport == nil {
 		return nil, fmt.Errorf("modbus transport not initialized, driver may not be properly initialized")
 	}
-	
+
 	if !d.transport.IsConnected() {
 		// Try to reconnect
 		zap.L().Warn("Modbus connection lost, attempting to reconnect...",
@@ -266,7 +267,7 @@ func (d *ModbusDriver) WritePoint(ctx context.Context, point model.Point, value 
 	if d.transport == nil {
 		return fmt.Errorf("modbus transport not initialized, driver may not be properly initialized")
 	}
-	
+
 	if !d.transport.IsConnected() {
 		if err := d.Connect(ctx); err != nil {
 			return err
