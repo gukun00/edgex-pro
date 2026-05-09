@@ -172,10 +172,11 @@ func (dc *DeviceCollector) CollectDevice(dev *model.Device, d drv.Driver, ch *mo
 	start := time.Now()
 	defer func() {
 		duration := time.Since(start)
-		zap.L().Info("Device collection cycle finished",
+		zap.L().Debug("Device collection cycle finished",
 			zap.String("device", dev.Name),
 			zap.Int("point_count", len(dev.Points)),
 			zap.String("duration", fmt.Sprintf("%.3fs", duration.Seconds())),
+			zap.Any("state", node.Runtime.State),
 		)
 		// Panic 恢复，防止单个采集周期崩溃导致整个循环退出
 		if r := recover(); r != nil {
@@ -275,10 +276,11 @@ func (dc *DeviceCollector) CollectDevice(dev *model.Device, d drv.Driver, ch *mo
 		adapter.UpdateRTT(dev.ID, batchDuration.Microseconds())
 
 		if err != nil {
-			zap.L().Error("Error reading batch from device",
+			zap.L().Warn("Error reading batch from device (will retry in next cycle)",
 				zap.String("device", dev.Name),
 				zap.String("channel", ch.Name),
 				zap.Int("batch_size", len(batch)),
+				zap.Duration("duration", batchDuration),
 				zap.Error(err))
 			// 继续尝试下一个批次，不要因为一个批次失败就放弃
 			continue

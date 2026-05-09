@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 func init() {
@@ -231,9 +233,15 @@ func (d *ModbusDriver) ReadPoints(ctx context.Context, points []model.Point) (ma
 	
 	if !d.transport.IsConnected() {
 		// Try to reconnect
+		zap.L().Warn("Modbus connection lost, attempting to reconnect...",
+			zap.String("channel", d.config.ChannelID))
 		if err := d.Connect(ctx); err != nil {
+			zap.L().Error("Modbus reconnection failed, device will be marked as offline",
+				zap.String("channel", d.config.ChannelID),
+				zap.Error(err))
 			return nil, err
 		}
+		zap.L().Info("Modbus reconnection successful")
 	}
 
 	// Check if device is in PROBING state
