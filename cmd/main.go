@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"edge-gateway/internal/config"
+	"edge-gateway/internal/core/edge"
 	"edge-gateway/internal/core/managers"
+	"edge-gateway/internal/core/pipeline"
 	_ "edge-gateway/internal/driver/bacnet"
 	_ "edge-gateway/internal/driver/dlt645"
 	_ "edge-gateway/internal/driver/ethernetip"
+	_ "edge-gateway/internal/driver/iec104"
 	_ "edge-gateway/internal/driver/mitsubishi"
 	_ "edge-gateway/internal/driver/modbus"
 	_ "edge-gateway/internal/driver/omron"
@@ -68,20 +71,15 @@ func main() {
 	sqlite.CreateSQLiteDB()
 
 	// 3. Init Core Components
-	pipeline := managers.NewDataPipeline(100)
+	pl := pipeline.NewDataPipeline(100)
 
-	// Register pipeline handlers
-	// a. Save to storage
-	pipeline.AddHandler(func(v model.Value) {
-		if store != nil {
-			if err := store.SaveValue(v); err != nil {
-				zap.L().Error("Failed to save value", zap.Error(err))
-			}
-		}
-	})
+	// Set storage for automatic persistence
+	if store != nil {
+		pl.SetStorage(store)
+	}
 
-	// Init Edge Compute Manager
-	ecm := managers.NewEdgeComputeManager(pipeline, store, func(rules []model.EdgeRule) error {
+	// Init Edge Compute Engine
+	ecm := edge.NewEngine(pl, store, func(rules []model.EdgeRule) error {
 		cfg.EdgeRules = rules
 		return config.SaveConfig(*confDir, cfg)
 	})
@@ -89,13 +87,10 @@ func main() {
 	ecm.Start()
 
 	// 4. Init Channel Manager (Before Northbound)
-	cm := managers.NewChannelManager(pipeline, func(channels []model.Channel) error {
-		cfg.Channels = channels
-		return config.SaveConfig(*confDir, cfg)
-	})
+	cm := managers.NewChannelManager(pl)
 
 	// 5. Init Northbound Manager
-	nbm := managers.NewNorthboundManager(cfg.Northbound, pipeline, cm, store)
+	nbm := managers.NewNorthboundManager(cfg.Northbound, pl, cm, store)
 	nbm.SetChannelManager(cm)
 	cm.SetStatusHandler(func(deviceID string, status int) {
 		nbm.OnDeviceStatusChange(deviceID, status)
@@ -117,7 +112,7 @@ func main() {
 	sm := managers.NewSystemManager(cfg, *confDir)
 
 	// Init Device Storage Manager
-	dsm := managers.NewDeviceStorageManager(store, pipeline)
+	dsm := managers.NewDeviceStorageManager(store, pl)
 	// Initialize with loaded config
 	for _, ch := range cfg.Channels {
 		for _, dev := range ch.Devices {
@@ -126,14 +121,14 @@ func main() {
 	}
 
 	// 4. Init Web Server
-	srv := server.NewServer(cm, store, pipeline, nbm, ecm, sm, dsm, logBroadcaster)
+	srv := server.NewServer(cm, store, pl, nbm, ecm, sm, dsm, logBroadcaster)
 
 	// Register pipeline handler for WebSocket broadcast
-	pipeline.AddHandler(func(v model.Value) {
+	pl.AddHandler(func(v model.Value) {
 		srv.BroadcastValue(v)
 	})
 
-	pipeline.Start()
+	pl.Start()
 
 	// 6. Start Channels from Database (优先使用数据库数据)
 	// 设置10秒超时,避免数据库查询无限等待

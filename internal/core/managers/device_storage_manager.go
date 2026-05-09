@@ -1,6 +1,7 @@
 package managers
 
 import (
+	"edge-gateway/internal/core/pipeline"
 	"edge-gateway/internal/model"
 	"edge-gateway/internal/storage"
 	"encoding/json"
@@ -13,7 +14,7 @@ import (
 // DeviceStorageManager handles minute-level data persistence for devices
 type DeviceStorageManager struct {
 	storage      *storage.Storage
-	pipeline     *DataPipeline
+	pipeline     *pipeline.DataPipeline
 	mu           sync.Mutex
 	snapshots    map[string]map[string]any // deviceID -> pointID -> value
 	deviceCfgs   map[string]model.DeviceStorage
@@ -22,7 +23,7 @@ type DeviceStorageManager struct {
 	intervalUnit time.Duration // For testing
 }
 
-func NewDeviceStorageManager(s *storage.Storage, dp *DataPipeline) *DeviceStorageManager {
+func NewDeviceStorageManager(s *storage.Storage, dp *pipeline.DataPipeline) *DeviceStorageManager {
 	dsm := &DeviceStorageManager{
 		storage:      s,
 		pipeline:     dp,

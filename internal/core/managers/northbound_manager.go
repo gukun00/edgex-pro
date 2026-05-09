@@ -2,6 +2,7 @@ package managers
 
 import (
 	"context"
+	"edge-gateway/internal/core/pipeline"
 	"edge-gateway/internal/model"
 	"edge-gateway/internal/northbound/http"
 	"edge-gateway/internal/northbound/mqtt"
@@ -30,7 +31,7 @@ type NorthboundManager struct {
 	opcuaServers     map[string]*opcua.Server
 	sparkplugClients map[string]*sparkplugb.Client
 	tdengineClients  map[string]*tdengine.Client
-	pipeline         *DataPipeline
+	pipeline         *pipeline.DataPipeline
 	sb               model.SouthboundManager
 	cm               *ChannelManager // Reference to ChannelManager for device lookups
 	storage          *storage.Storage
@@ -46,7 +47,7 @@ type NorthboundManager struct {
 	tdengineRepo   sqlite.NorthboundTDengineRepository
 }
 
-func NewNorthboundManager(cfg model.NorthboundConfig, pipeline *DataPipeline, sb model.SouthboundManager, s *storage.Storage) *NorthboundManager {
+func NewNorthboundManager(cfg model.NorthboundConfig, pipeline *pipeline.DataPipeline, sb model.SouthboundManager, s *storage.Storage) *NorthboundManager {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	// 初始化 Repositories

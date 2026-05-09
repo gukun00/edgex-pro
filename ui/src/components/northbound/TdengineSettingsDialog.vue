@@ -35,7 +35,11 @@
       <a-row :gutter="8">
         <a-col :span="12">
           <a-form-item label="WebSocket 端口">
-            <a-input-number v-model="form.port" :min="1" :max="65535" placeholder="6041" />
+            <a-input-number v-model="form.port" :min="1" :max="65535" placeholder="6041">
+              <template #suffix>
+                <span style="color: #86909c; font-size: 12px">1-65535</span>
+              </template>
+            </a-input-number>
           </a-form-item>
         </a-col>
         <a-col :span="12">
@@ -81,7 +85,11 @@
       <a-row>
         <a-col :span="12">
           <a-form-item label="批量大小">
-            <a-input-number v-model="form.batch_size" :min="1" :max="1000" placeholder="100" />
+            <a-input-number v-model="form.batch_size" :min="1" :max="1000" placeholder="100">
+              <template #suffix>
+                <span style="color: #86909c; font-size: 12px">1-1000</span>
+              </template>
+            </a-input-number>
           </a-form-item>
         </a-col>
         <a-col :span="12">
@@ -193,6 +201,18 @@ const saveSettings = async (done) => {
   }
   if (!form.password) {
     showMessage('请输入密码', 'error')
+    done(false)
+    return
+  }
+
+  // 验证数值范围
+  if (form.port && (form.port < 1 || form.port > 65535)) {
+    showMessage('WebSocket 端口必须在 1-65535 范围内', 'error')
+    done(false)
+    return
+  }
+  if (form.batch_size && (form.batch_size < 1 || form.batch_size > 1000)) {
+    showMessage('批量大小必须在 1-1000 范围内', 'error')
     done(false)
     return
   }

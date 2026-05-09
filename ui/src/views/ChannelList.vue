@@ -10,42 +10,46 @@
           <a-radio-group v-model="viewMode" type="button" size="small">
             <a-radio value="card">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="3" width="7" height="7"/>
-                <rect x="14" y="3" width="7" height="7"/>
-                <rect x="14" y="14" width="7" height="7"/>
-                <rect x="3" y="14" width="7" height="7"/>
+                <rect x="3" y="3" width="7" height="7" />
+                <rect x="14" y="3" width="7" height="7" />
+                <rect x="14" y="14" width="7" height="7" />
+                <rect x="3" y="14" width="7" height="7" />
               </svg>
             </a-radio>
             <a-radio value="list">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="8" y1="6" x2="21" y2="6"/>
-                <line x1="8" y1="12" x2="21" y2="12"/>
-                <line x1="8" y1="18" x2="21" y2="18"/>
-                <line x1="3" y1="6" x2="3.01" y2="6"/>
-                <line x1="3" y1="12" x2="3.01" y2="12"/>
-                <line x1="3" y1="18" x2="3.01" y2="18"/>
+                <line x1="8" y1="6" x2="21" y2="6" />
+                <line x1="8" y1="12" x2="21" y2="12" />
+                <line x1="8" y1="18" x2="21" y2="18" />
+                <line x1="3" y1="6" x2="3.01" y2="6" />
+                <line x1="3" y1="12" x2="3.01" y2="12" />
+                <line x1="3" y1="18" x2="3.01" y2="18" />
               </svg>
             </a-radio>
           </a-radio-group>
           <a-divider direction="vertical" />
           <a-space size="small">
-            <a-button v-if="selectionMode && selectedChannels.length > 0" status="warning" size="small" @click="openBatchConfig">
+            <a-button v-if="selectionMode && selectedChannels.length > 0" status="warning" size="small"
+              @click="openBatchConfig">
               <template #icon>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="12" cy="12" r="3"/>
-                  <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
+                  <circle cx="12" cy="12" r="3" />
+                  <path
+                    d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z" />
                 </svg>
               </template>批量配置
             </a-button>
             <a-button :type="selectionMode ? 'secondary' : 'outline'" size="small" @click="toggleSelectionMode">
               <template #icon>
-                <svg v-if="selectionMode" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <line x1="18" y1="6" x2="6" y2="18"/>
-                  <line x1="6" y1="6" x2="18" y2="18"/>
+                <svg v-if="selectionMode" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                  stroke-width="2">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
                 </svg>
-                <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                  <polyline points="9 11 12 14 22 4"/>
+                <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                  stroke-width="2">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <polyline points="9 11 12 14 22 4" />
                 </svg>
               </template>
               {{ selectionMode ? '取消选择' : '批量操作' }}
@@ -53,17 +57,17 @@
             <a-button type="outline" size="small" :loading="loading" @click="fetchChannels">
               <template #icon>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="23 4 23 10 17 10"/>
-                  <polyline points="1 20 1 14 7 14"/>
-                  <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
                 </svg>
               </template>刷新
             </a-button>
             <a-button type="primary" size="small" @click="openAddDialog">
               <template #icon>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <line x1="12" y1="5" x2="12" y2="19"/>
-                  <line x1="5" y1="12" x2="19" y2="12"/>
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
               </template>添加通道
             </a-button>
@@ -76,12 +80,8 @@
       <div v-if="channels.length > 0">
         <a-row v-if="viewMode === 'card'" :gutter="[16, 16]">
           <a-col v-for="item in channels" :key="item.id" :xs="24" :sm="12" :md="12" :lg="8">
-            <a-card 
-              class="minimal-line-card" 
-              :class="{ 'is-selected': isSelected(item.id) }" 
-              hoverable 
-              @click="handleCardClick(item)"
-            >
+            <a-card class="minimal-line-card" :class="{ 'is-selected': isSelected(item.id) }" hoverable
+              @click="handleCardClick(item)">
               <template #title>
                 <div class="card-title-content">
                   <span class="protocol-tag">{{ item.protocol }}</span>
@@ -111,33 +111,33 @@
                 <a-tooltip content="监控指标">
                   <a-button type="text" size="small" @click.stop="openMetricsDialog(item)">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                      <line x1="18" y1="20" x2="18" y2="10"/>
-                      <line x1="12" y1="20" x2="12" y2="4"/>
-                      <line x1="6" y1="20" x2="6" y2="14"/>
+                      <line x1="18" y1="20" x2="18" y2="10" />
+                      <line x1="12" y1="20" x2="12" y2="4" />
+                      <line x1="6" y1="20" x2="6" y2="14" />
                     </svg>
                   </a-button>
                 </a-tooltip>
                 <a-tooltip content="编辑">
                   <a-button type="text" size="small" @click.stop="openEditDialog(item)">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
-                      <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                      <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
+                      <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
                     </svg>
                   </a-button>
                 </a-tooltip>
                 <a-tooltip v-if="item.protocol === 'bacnet-ip'" content="扫描设备">
                   <a-button type="text" size="small" @click.stop="scanChannel(item)">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M12 2a10 10 0 1010 10 10 10 0 00-10-10z"/>
-                      <path d="M12 6v6l4 2"/>
+                      <path d="M12 2a10 10 0 1010 10 10 10 0 00-10-10z" />
+                      <path d="M12 6v6l4 2" />
                     </svg>
                   </a-button>
                 </a-tooltip>
                 <a-tooltip content="删除">
                   <a-button type="text" size="small" status="danger" @click.stop="deleteChannel(item)">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                      <polyline points="3 6 5 6 21 6"/>
-                      <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
                     </svg>
                   </a-button>
                 </a-tooltip>
@@ -146,16 +146,9 @@
           </a-col>
         </a-row>
 
-        <a-table 
-          v-else 
-          :columns="tableColumns" 
-          :data="channels" 
-          :row-selection="selectionMode ? rowSelection : undefined"
-          row-key="id"
-          size="small"
-          :bordered="{ cell: true }"
-          :pagination="false"
-        >
+        <a-table v-else :columns="tableColumns" :data="channels"
+          :row-selection="selectionMode ? rowSelection : undefined" row-key="id" size="small" :bordered="{ cell: true }"
+          :pagination="false">
           <template #name="{ record }">
             <a-link @click="goToDevices(record)" icon>{{ record.name }}</a-link>
           </template>
@@ -177,33 +170,33 @@
               <a-tooltip content="监控">
                 <a-button type="text" size="mini" @click="openMetricsDialog(record)">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="18" y1="20" x2="18" y2="10"/>
-                    <line x1="12" y1="20" x2="12" y2="4"/>
-                    <line x1="6" y1="20" x2="6" y2="14"/>
+                    <line x1="18" y1="20" x2="18" y2="10" />
+                    <line x1="12" y1="20" x2="12" y2="4" />
+                    <line x1="6" y1="20" x2="6" y2="14" />
                   </svg>
                 </a-button>
               </a-tooltip>
               <a-tooltip content="编辑">
                 <a-button type="text" size="mini" @click="openEditDialog(record)">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
-                    <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                    <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
+                    <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
                   </svg>
                 </a-button>
               </a-tooltip>
               <a-tooltip v-if="record.protocol === 'bacnet-ip'" content="扫描">
                 <a-button type="text" size="mini" @click="scanChannel(record)">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M12 2a10 10 0 1010 10 10 10 0 00-10-10z"/>
-                    <path d="M12 6v6l4 2"/>
+                    <path d="M12 2a10 10 0 1010 10 10 10 0 00-10-10z" />
+                    <path d="M12 6v6l4 2" />
                   </svg>
                 </a-button>
               </a-tooltip>
               <a-tooltip content="删除">
                 <a-button type="text" size="mini" status="danger" @click="deleteChannel(record)">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="3 6 5 6 21 6"/>
-                    <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                    <polyline points="3 6 5 6 21 6" />
+                    <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
                   </svg>
                 </a-button>
               </a-tooltip>
@@ -215,27 +208,22 @@
     </a-spin>
 
     <!-- Add/Edit Dialog -->
-    <a-modal 
-      v-model:visible="dialog.show" 
-      :title="dialog.isEdit ? '编辑通道' : '添加通道'"
-      :width="900"
-      @ok="saveChannel"
-    >
+    <a-modal v-model:visible="dialog.show" :title="dialog.isEdit ? '编辑通道' : '添加通道'" :width="1100" @before-ok="saveChannel">
       <a-form :model="dialog.form" layout="horizontal" :label-col-props="{ span: 6 }" :wrapper-col-props="{ span: 18 }">
         <a-form-item field="id" label="ID" required>
           <a-input v-model="dialog.form.id" :disabled="dialog.isEdit" placeholder="请输入ID">
             <template #append v-if="!dialog.isEdit">
               <a-button @click="generateId">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="23 4 23 10 17 10"/>
-                  <polyline points="1 20 1 14 7 14"/>
-                  <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
                 </svg>
               </a-button>
             </template>
           </a-input>
         </a-form-item>
-        
+
         <a-form-item field="name" label="名称" required>
           <a-input v-model="dialog.form.name" placeholder="给通道起一个易于识别的名称" />
         </a-form-item>
@@ -252,8 +240,10 @@
         <a-divider orientation="left">协议配置</a-divider>
 
         <!-- Modbus TCP & Modbus RTU Over TCP Config -->
-        <div v-if="dialog.form.protocol === 'modbus-tcp' || dialog.form.protocol === 'modbus-rtu-over-tcp'" class="config-section">
-          <a-form-item field="config.url" :label="dialog.form.protocol === 'modbus-rtu-over-tcp' ? 'URL (tcp+rtu://ip:port)' : 'URL (tcp://ip:port)'">
+        <div v-if="dialog.form.protocol === 'modbus-tcp' || dialog.form.protocol === 'modbus-rtu-over-tcp'"
+          class="config-section">
+          <a-form-item field="config.url"
+            :label="dialog.form.protocol === 'modbus-rtu-over-tcp' ? 'URL (tcp+rtu://ip:port)' : 'URL (tcp://ip:port)'">
             <a-input v-model="dialog.form.config.url" />
           </a-form-item>
           <a-form-item field="config.timeout" label="超时时间 (ms)">
@@ -277,7 +267,8 @@
             </a-col>
             <a-col :span="12">
               <a-form-item field="config.instruction_interval" label="指令间隔 (ms)">
-                <a-input-number v-model="dialog.form.config.instruction_interval" :min="1" :max="100" placeholder="10" />
+                <a-input-number v-model="dialog.form.config.instruction_interval" :min="1" :max="100"
+                  placeholder="10" />
               </a-form-item>
             </a-col>
             <a-col :span="12">
@@ -348,7 +339,9 @@
         </div>
 
         <!-- Modbus RTU & DLT645 Serial Config -->
-        <div v-if="dialog.form.protocol === 'modbus-rtu' || (dialog.form.protocol === 'dlt645' && dialog.form.config.connectionType === 'serial')" class="config-section">
+        <div
+          v-if="dialog.form.protocol === 'modbus-rtu' || (dialog.form.protocol === 'dlt645' && dialog.form.config.connectionType === 'serial')"
+          class="config-section">
           <a-form-item field="config.port" label="串口设备">
             <a-input v-model="dialog.form.config.port" placeholder="/dev/ttyS1" />
           </a-form-item>
@@ -418,7 +411,8 @@
               </a-col>
               <a-col :span="12">
                 <a-form-item field="config.instruction_interval" label="指令间隔 (ms)">
-                  <a-input-number v-model="dialog.form.config.instruction_interval" :min="1" :max="100" placeholder="10" />
+                  <a-input-number v-model="dialog.form.config.instruction_interval" :min="1" :max="100"
+                    placeholder="10" />
                 </a-form-item>
               </a-col>
               <a-col :span="12">
@@ -473,6 +467,109 @@
           </a-form-item>
         </div>
 
+        <!-- IEC 104 Config -->
+        <div v-if="dialog.form.protocol === 'iec104'" class="config-section">
+          <a-alert type="info" style="margin-bottom: 16px">
+            <template #icon>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="16" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12.01" y2="8" />
+              </svg>
+            </template>
+            IEC 60870-5-104 (IEC 104) 是电力系统常用的远动通信协议，基于 TCP/IP 传输
+            <a-link @click="openIec104Help" style="margin-left: 8px">查看参数说明</a-link>
+          </a-alert>
+
+          <a-row :gutter="12">
+            <a-col :span="12">
+              <a-form-item field="config.ip" label="服务器 IP 地址" required>
+                <a-input v-model="dialog.form.config.ip" placeholder="192.168.1.100" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="config.port" label="端口">
+                <a-input-number v-model="dialog.form.config.port" :min="1" :max="65535" placeholder="2404 (默认)" />
+              </a-form-item>
+            </a-col>
+          </a-row>
+
+          <a-divider class="my-4"></a-divider>
+          <div class="section-header">
+            <span class="section-title">链路参数配置</span>
+          </div>
+
+          <a-row :gutter="12">
+            <a-col :span="12">
+              <a-form-item field="config.commonAddress" label="公共地址">
+                <a-input-number v-model="dialog.form.config.commonAddress" :min="0" :max="65535" placeholder="1" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="config.timeout" label="超时时间 (ms)">
+                <a-input-number v-model="dialog.form.config.timeout" :min="1000" :max="60000" placeholder="10000" />
+              </a-form-item>
+            </a-col>
+          </a-row>
+
+          <a-row :gutter="12">
+            <a-col :span="12">
+              <a-form-item field="config.t0" label="连接超时(s)">
+                <a-input-number v-model="dialog.form.config.t0" :min="1" :max="300" placeholder="30" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="config.t1" label="发送超时 (s)">
+                <a-input-number v-model="dialog.form.config.t1" :min="1" :max="300" placeholder="15" />
+              </a-form-item>
+            </a-col>
+          </a-row>
+
+          <a-row :gutter="12">
+            <a-col :span="12">
+              <a-form-item field="config.t2" label="接收超时(s)">
+                <a-input-number v-model="dialog.form.config.t2" :min="1" :max="300" placeholder="10" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="config.t3" label="连接测试间隔 (s)">
+                <a-input-number v-model="dialog.form.config.t3" :min="1" :max="600" placeholder="20" />
+              </a-form-item>
+            </a-col>
+          </a-row>
+
+          <a-divider class="my-4"></a-divider>
+          <div class="section-header">
+            <span class="section-title">高级配置</span>
+          </div>
+
+          <a-row :gutter="12">
+            <a-col :span="12">
+              <a-form-item field="config.k" label="最大未确认帧数">
+                <a-input-number v-model="dialog.form.config.k" :min="1" :max="32" placeholder="12" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="config.w" label="最大未接收帧数">
+                <a-input-number v-model="dialog.form.config.w" :min="1" :max="32" placeholder="8" />
+              </a-form-item>
+            </a-col>
+          </a-row>
+
+          <a-row :gutter="12">
+            <a-col :span="12">
+              <a-form-item field="config.max_retries" label="最大重试次数">
+                <a-input-number v-model="dialog.form.config.max_retries" :min="0" :max="10" placeholder="3" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item field="config.retry_interval" label="重试间隔 (ms)">
+                <a-input-number v-model="dialog.form.config.retry_interval" :min="100" :max="5000" placeholder="1000" />
+              </a-form-item>
+            </a-col>
+          </a-row>
+        </div>
+
         <!-- S7 Config -->
         <div v-if="dialog.form.protocol === 's7'" class="config-section">
           <a-form-item field="config.ip" label="PLC IP 地址" required>
@@ -519,9 +616,9 @@
           <a-button type="text" status="info" @click="showHelp = true" v-if="!dialog.isEdit">
             <template #icon>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"/>
-                <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/>
-                <line x1="12" y1="17" x2="12.01" y2="17"/>
+                <circle cx="12" cy="12" r="10" />
+                <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
               </svg>
             </template>
             查看帮助说明
@@ -530,14 +627,168 @@
       </a-form>
     </a-modal>
 
+    <!-- IEC 104 Help Modal -->
+    <a-modal v-model:visible="showIec104Help" title="IEC 104 参数配置说明" :width="900" :footer="false" unmount-on-close>
+      <div class="iec104-help-content">
+        <a-divider orientation="left">链路参数配置说明</a-divider>
+
+        <div class="help-section">
+          <h4>公共地址 (Common Address)</h4>
+          <p><strong>含义：</strong>IEC 104 协议中用于标识被控站的地址，范围 0-65535。</p>
+          <p><strong>推荐配置：</strong>通常设置为 1，如果系统中有多个被控站，每个站需要设置不同的公共地址。</p>
+          <a-alert type="warning" style="margin-top: 8px">
+            确保与 RTU/保护装置中设置的公共地址一致，否则无法通信。
+          </a-alert>
+        </div>
+
+        <div class="help-section">
+          <h4>超时时间 (Timeout)</h4>
+          <p><strong>含义：</strong>连接建立的总超时时间，单位毫秒。</p>
+          <p><strong>推荐配置：</strong>10000ms (10秒)。网络环境较差时可适当增加至 15000-20000ms。</p>
+        </div>
+
+        <div class="help-section">
+          <h4>t0 - 连接建立超时</h4>
+          <p><strong>含义：</strong>TCP 连接建立的最大等待时间，单位秒。如果在 t0 时间内无法建立连接，则认为连接失败。</p>
+          <p><strong>推荐配置：</strong>30秒。局域网环境可设置为 10-20秒，广域网或网络不稳定时建议 30-60秒。</p>
+          <p><strong>标准范围：</strong>1-300秒</p>
+        </div>
+
+        <div class="help-section">
+          <h4>t1 - 发送超时</h4>
+          <p><strong>含义：</strong>发送 I 帧（信息传输帧）后，等待确认的最大时间。如果超过 t1 未收到确认，则重发该帧。</p>
+          <p><strong>推荐配置：</strong>15秒。这是最重要的超时参数，影响通信实时性。</p>
+          <ul>
+            <li>局域网：10-15秒</li>
+            <li>广域网：15-30秒</li>
+            <li>卫星通信：30-60秒</li>
+          </ul>
+          <a-alert type="info" style="margin-top: 8px">
+            t1 过短会导致频繁重传，过长会影响故障检测速度。
+          </a-alert>
+        </div>
+
+        <div class="help-section">
+          <h4>t2 - 接收超时</h4>
+          <p><strong>含义：</strong>接收到 I 帧后，必须在 t2 时间内发送确认帧（S帧）。用于控制接收方的响应速度。</p>
+          <p><strong>推荐配置：</strong>10秒。通常设置为 t1 的 2/3 左右。</p>
+          <p><strong>注意：</strong>t2 应小于 t1，确保在发送方超时前完成确认。</p>
+        </div>
+
+        <div class="help-section">
+          <h4>t3 - 连接测试间隔</h4>
+          <p><strong>含义：</strong>空闲状态下发送测试帧（TESTFR）的间隔时间，用于检测连接是否正常。</p>
+          <p><strong>推荐配置：</strong>20秒。如果长时间无数据传输，每隔 t3 时间发送一次测试帧。</p>
+          <ul>
+            <li>稳定网络：20-30秒</li>
+            <li>不稳定网络：10-15秒（更频繁的检测）</li>
+          </ul>
+          <a-alert type="success" style="margin-top: 8px">
+            t3 不宜过小，会增加网络负担；也不宜过大，会导致连接故障检测延迟。
+          </a-alert>
+        </div>
+
+        <a-divider orientation="left">高级配置说明</a-divider>
+
+        <div class="help-section">
+          <h4>k - 最大未确认帧数</h4>
+          <p><strong>含义：</strong>发送方在未收到确认的情况下，最多可以连续发送的 I 帧数量。达到 k 值后必须等待确认才能继续发送。</p>
+          <p><strong>推荐配置：</strong>12。这是 IEC 104 标准推荐值。</p>
+          <ul>
+            <li>高带宽低延迟网络：可增加到 20-32</li>
+            <li>低带宽高延迟网络：建议减小到 6-8</li>
+          </ul>
+          <p><strong>影响：</strong>k 值越大，吞吐量越高，但出错时重传的数据量也越大。</p>
+        </div>
+
+        <div class="help-section">
+          <h4>w - 最大未接收帧数</h4>
+          <p><strong>含义：</strong>接收方在未发送确认的情况下，最多可以接收的 I 帧数量。达到 w 值后必须发送确认。</p>
+          <p><strong>推荐配置：</strong>8。通常为 k 值的 2/3。</p>
+          <p><strong>注意：</strong>w 应小于 k，确保流控机制正常工作。</p>
+          <a-alert type="warning" style="margin-top: 8px">
+            w 值过小会降低通信效率，过大可能导致接收缓冲区溢出。
+          </a-alert>
+        </div>
+
+        <div class="help-section">
+          <h4>最大重试次数 (max_retries)</h4>
+          <p><strong>含义：</strong>连接失败或通信异常时的最大重试次数。</p>
+          <p><strong>推荐配置：</strong>3次。可根据网络稳定性调整。</p>
+          <ul>
+            <li>稳定网络：2-3次</li>
+            <li>不稳定网络：5-10次</li>
+          </ul>
+        </div>
+
+        <div class="help-section">
+          <h4>重试间隔 (retry_interval)</h4>
+          <p><strong>含义：</strong>两次重试之间的等待时间，单位毫秒。</p>
+          <p><strong>推荐配置：</strong>1000ms (1秒)。</p>
+          <ul>
+            <li>快速恢复场景：500-1000ms</li>
+            <li>避免频繁重试：2000-5000ms</li>
+          </ul>
+        </div>
+
+        <a-divider orientation="left">典型配置示例</a-divider>
+
+        <div class="help-section">
+          <h4>局域网环境（推荐）</h4>
+          <a-descriptions :column="2" bordered size="small">
+            <a-descriptions-item label="t0">30秒</a-descriptions-item>
+            <a-descriptions-item label="t1">15秒</a-descriptions-item>
+            <a-descriptions-item label="t2">10秒</a-descriptions-item>
+            <a-descriptions-item label="t3">20秒</a-descriptions-item>
+            <a-descriptions-item label="k">12</a-descriptions-item>
+            <a-descriptions-item label="w">8</a-descriptions-item>
+          </a-descriptions>
+        </div>
+
+        <div class="help-section">
+          <h4>广域网/4G 环境</h4>
+          <a-descriptions :column="2" bordered size="small">
+            <a-descriptions-item label="t0">60秒</a-descriptions-item>
+            <a-descriptions-item label="t1">30秒</a-descriptions-item>
+            <a-descriptions-item label="t2">20秒</a-descriptions-item>
+            <a-descriptions-item label="t3">15秒</a-descriptions-item>
+            <a-descriptions-item label="k">8</a-descriptions-item>
+            <a-descriptions-item label="w">6</a-descriptions-item>
+          </a-descriptions>
+        </div>
+
+        <div class="help-section">
+          <h4>卫星通信环境</h4>
+          <a-descriptions :column="2" bordered size="small">
+            <a-descriptions-item label="t0">120秒</a-descriptions-item>
+            <a-descriptions-item label="t1">60秒</a-descriptions-item>
+            <a-descriptions-item label="t2">40秒</a-descriptions-item>
+            <a-descriptions-item label="t3">30秒</a-descriptions-item>
+            <a-descriptions-item label="k">6</a-descriptions-item>
+            <a-descriptions-item label="w">4</a-descriptions-item>
+          </a-descriptions>
+        </div>
+
+        <a-divider />
+        <a-alert type="info">
+          <template #icon>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12.01" y2="8" />
+            </svg>
+          </template>
+          <div>
+            <strong>参考资料：</strong>IEC 60870-5-104:2006 标准<br />
+            <strong>注意事项：</strong>所有超时参数应根据实际网络环境进行调整，建议先使用推荐配置，再根据通信质量优化。
+          </div>
+        </a-alert>
+      </div>
+    </a-modal>
+
     <!-- Smart Probe Help Modal -->
-    <a-modal
-      v-model:visible="smartProbeHelpDialog.show"
-      title="智能地址探测帮助"
-      :width="1000"
-      :footer="false"
-      unmount-on-close
-    >
+    <a-modal v-model:visible="smartProbeHelpDialog.show" title="智能地址探测帮助" :width="1000" :footer="false"
+      unmount-on-close>
       <div class="smart-probe-help">
         <div class="help-section">
           <h3>什么是智能地址探测？</h3>
@@ -606,6 +857,8 @@ const smartProbeHelpDialog = reactive({
   show: false
 })
 
+const showIec104Help = ref(false)
+
 const protocols = [
   { label: 'Modbus TCP', value: 'modbus-tcp' },
   { label: 'Modbus RTU Over TCP', value: 'modbus-rtu-over-tcp' },
@@ -613,7 +866,8 @@ const protocols = [
   { label: 'BACnet IP', value: 'bacnet-ip' },
   { label: 'OPC UA', value: 'opc-ua' },
   { label: 'S7', value: 's7' },
-  { label: 'DLT645', value: 'dlt645' }
+  { label: 'DLT645', value: 'dlt645' },
+  { label: 'IEC 104', value: 'iec104' }
 ]
 
 const tableColumns = [
@@ -676,6 +930,8 @@ const openAddDialog = () => {
 const openEditDialog = (channel) => {
   dialog.isEdit = true
   dialog.form = JSON.parse(JSON.stringify(channel))
+  //根据protocol，展示相应的页面
+
   dialog.show = true
 }
 
@@ -689,10 +945,15 @@ const generateId = () => {
   dialog.form.id = result
 }
 
-const saveChannel = async () => {
+const openIec104Help = () => {
+  showIec104Help.value = true
+}
+
+const saveChannel = async (done) => {
   try {
     if (!dialog.form.id || !dialog.form.name) {
       Message.error('请填写完整信息')
+      done(false)
       return
     }
     
@@ -712,16 +973,17 @@ const saveChannel = async () => {
       Message.success('通道添加成功')
     }
     
-    dialog.show = false
     fetchChannels()
+    done()
   } catch (e) {
     Message.error('操作失败: ' + e.message)
+    done(false)
   }
 }
 
 const deleteChannel = async (channel) => {
   if (!confirm(`确定要删除通道 "${channel.name}" 吗？`)) return
-  
+
   try {
     await request({
       url: `/api/channels/${channel.id}`,
@@ -772,14 +1034,14 @@ const fetchChannels = async () => {
   try {
     const res = await request({ url: '/api/channels', method: 'get' })
     const rawData = Array.isArray(res) ? res : (res.data || [])
-    
+
     // 为每个通道获取详细的监控指标
     const channelsWithMetrics = await Promise.all(
       rawData.map(async (item) => {
         const count = Array.isArray(item.devices) ? item.devices.length : 0
         const enableText = item.enable ? '已启用' : '已禁用'
         const enableColor = item.enable ? 'green' : 'gray'
-        
+
         // 获取通道监控指标
         let metrics = null
         try {
@@ -791,12 +1053,12 @@ const fetchChannels = async () => {
         } catch (metricsError) {
           console.warn(`获取通道 ${item.id} 指标失败:`, metricsError)
         }
-        
+
         // 基于监控指标确定运行状态
         let state = item.runtime?.state || 'offline'
         let runtimeText = { 'running': '运行中', 'error': '异常', 'offline': '离线' }[state] || '未知'
         let runtimeArcoStatus = { 'running': 'success', 'error': 'danger', 'offline': 'normal' }[state] || 'normal'
-        
+
         // 如果有监控指标，使用更详细的状态
         if (metrics) {
           const qualityScore = metrics.qualityScore || 0
@@ -818,7 +1080,7 @@ const fetchChannels = async () => {
             runtimeArcoStatus = 'danger'
           }
         }
-        
+
         return {
           ...item,
           deviceCount: count,
@@ -830,7 +1092,7 @@ const fetchChannels = async () => {
         }
       })
     )
-    
+
     channels.value = channelsWithMetrics
   } catch (e) {
     Message.error('加载通道列表失败: ' + e.message)
@@ -1134,45 +1396,45 @@ onMounted(() => {
   .channel-list-container {
     padding: 12px;
   }
-  
+
   .channel-header {
     flex-direction: column;
     align-items: flex-start;
     gap: 16px;
     padding: 16px;
   }
-  
+
   .header-actions {
     width: 100%;
     flex-wrap: wrap;
   }
-  
-  .header-actions > * {
+
+  .header-actions>* {
     flex: 1;
     min-width: 120px;
   }
-  
+
   .title-text {
     font-size: 18px;
   }
-  
+
   .card-title-content {
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
   }
-  
+
   .protocol-tag {
     align-self: flex-start;
   }
-  
+
   .info-item {
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
     text-align: left;
   }
-  
+
   .info-item .value {
     align-self: flex-start;
   }
@@ -1186,13 +1448,11 @@ onMounted(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: repeating-linear-gradient(
-    90deg,
-    rgba(0, 0, 0, 0.02),
-    rgba(0, 0, 0, 0.02) 1px,
-    transparent 1px,
-    transparent 20px
-  );
+  background: repeating-linear-gradient(90deg,
+      rgba(0, 0, 0, 0.02),
+      rgba(0, 0, 0, 0.02) 1px,
+      transparent 1px,
+      transparent 20px);
   pointer-events: none;
   z-index: 0;
 }
@@ -1251,5 +1511,42 @@ onMounted(() => {
   padding: 6px 10px;
   border-radius: 4px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* IEC 104 Help Content Styles */
+.iec104-help-content {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.iec104-help-content .help-section {
+  margin-bottom: 20px;
+}
+
+.iec104-help-content .help-section h4 {
+  color: #1e293b;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  margin-top: 16px;
+}
+
+.iec104-help-content .help-section p {
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+
+.iec104-help-content .help-section ul {
+  margin: 8px 0;
+  padding-left: 20px;
+  color: #475569;
+}
+
+.iec104-help-content .help-section li {
+  margin-bottom: 4px;
+  line-height: 1.5;
 }
 </style>

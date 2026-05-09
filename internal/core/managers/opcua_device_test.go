@@ -164,14 +164,7 @@ func (m *mockOpcUaDriver) ScanObjects(ctx context.Context, config map[string]any
 func createTestChannelManager(t *testing.T) (*ChannelManager, string, func()) {
 	t.Helper()
 	tempDir := t.TempDir()
-	saveFunc := func(channels []model.Channel) error {
-		data, err := yaml.Marshal(channels)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(tempDir, "channels.yaml"), data, 0644)
-	}
-	cm := NewChannelManager(nil, saveFunc)
+	cm := NewChannelManager(nil)
 	return cm, tempDir, func() {
 		cm.cancel()
 	}

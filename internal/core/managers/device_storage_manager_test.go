@@ -1,6 +1,7 @@
 package managers
 
 import (
+	"edge-gateway/internal/core/pipeline"
 	"edge-gateway/internal/model"
 	"edge-gateway/internal/storage"
 	"os"
@@ -21,11 +22,11 @@ func TestDeviceStorageManager_Interval(t *testing.T) {
 	defer store.Close()
 
 	// Setup Pipeline
-	pipeline := NewDataPipeline(10)
-	pipeline.Start()
+	pl := pipeline.NewDataPipeline(10)
+	pl.Start()
 
 	// Setup Manager
-	dsm := NewDeviceStorageManager(store, pipeline)
+	dsm := NewDeviceStorageManager(store, pl)
 
 	// Configure Device: Interval 1 second (mocking minute as second for test? No, logic uses Minute)
 	// We need to mock time or wait. Waiting 1 minute is too long.
@@ -46,9 +47,9 @@ func TestDeviceStorageManager_Interval(t *testing.T) {
 	})
 
 	// Push values
-	pipeline.Push(model.Value{DeviceID: deviceID, PointID: "p1", Value: 100})
+	pl.Push(model.Value{DeviceID: deviceID, PointID: "p1", Value: 100})
 	time.Sleep(10 * time.Millisecond)
-	pipeline.Push(model.Value{DeviceID: deviceID, PointID: "p2", Value: 200})
+	pl.Push(model.Value{DeviceID: deviceID, PointID: "p2", Value: 200})
 
 	// Wait for async save
 	time.Sleep(500 * time.Millisecond)
@@ -89,9 +90,9 @@ func TestDeviceStorageManager_Prune(t *testing.T) {
 	}
 	defer store.Close()
 
-	pipeline := NewDataPipeline(10)
-	pipeline.Start()
-	dsm := NewDeviceStorageManager(store, pipeline)
+	pl := pipeline.NewDataPipeline(10)
+	pl.Start()
+	dsm := NewDeviceStorageManager(store, pl)
 
 	deviceID := "dev_prune"
 	maxRecords := 3
@@ -103,7 +104,7 @@ func TestDeviceStorageManager_Prune(t *testing.T) {
 
 	// Push 5 values
 	for i := 0; i < 5; i++ {
-		pipeline.Push(model.Value{DeviceID: deviceID, PointID: "p1", Value: i})
+		pl.Push(model.Value{DeviceID: deviceID, PointID: "p1", Value: i})
 		time.Sleep(10 * time.Millisecond) // Ensure timestamps differ
 	}
 
@@ -146,8 +147,8 @@ func TestDeviceStorageManager_SnapshotMerge(t *testing.T) {
 	}
 	defer store.Close()
 
-	pipeline := NewDataPipeline(10)
-	dsm := NewDeviceStorageManager(store, pipeline)
+	pl := pipeline.NewDataPipeline(10)
+	dsm := NewDeviceStorageManager(store, pl)
 
 	deviceID := "dev_merge"
 	// No auto save (Strategy empty or interval but we won't wait)
@@ -199,8 +200,8 @@ func TestDeviceStorageManager_StrategySwitch(t *testing.T) {
 	}
 	defer store.Close()
 
-	pipeline := NewDataPipeline(10)
-	dsm := NewDeviceStorageManager(store, pipeline)
+	pl := pipeline.NewDataPipeline(10)
+	dsm := NewDeviceStorageManager(store, pl)
 
 	deviceID := "dev_switch"
 
@@ -263,8 +264,8 @@ func TestDeviceStorageManager_Interval_Execution(t *testing.T) {
 	}
 	defer store.Close()
 
-	pipeline := NewDataPipeline(10)
-	dsm := NewDeviceStorageManager(store, pipeline)
+	pl := pipeline.NewDataPipeline(10)
+	dsm := NewDeviceStorageManager(store, pl)
 
 	// Override interval unit to 100ms for testing
 	dsm.intervalUnit = 100 * time.Millisecond

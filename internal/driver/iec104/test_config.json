@@ -1,0 +1,181 @@
+{
+  "channel": {
+    "id": "iec104_test_channel",
+    "name": "IEC104测试通道",
+    "protocol": "iec104",
+    "enable": true,
+    "config": {
+      "ip": "192.168.1.100",
+      "port": 2404,
+      "common_address": 1,
+      "timeout": 10000,
+      "connect_timeout": 30,
+      "send_timeout": 15,
+      "receive_timeout": 10,
+      "test_interval": 20,
+      "max_unconfirmed_frames": 12,
+      "max_unreceived_frames": 8,
+      "max_retries": 3,
+      "retry_interval": 1000
+    }
+  },
+  "device": {
+    "id": "rtu_device_001",
+    "name": "变电站RTU设备",
+    "enable": true,
+    "interval": 5000000000,
+    "config": {
+      "common_address": 1
+    },
+    "points": [
+      {
+        "id": "breaker_1_status",
+        "name": "断路器1状态",
+        "address": "1",
+        "data_type": "bool",
+        "read_write": "R",
+        "description": "单点信息 - 断路器分合状态"
+      },
+      {
+        "id": "breaker_2_status",
+        "name": "断路器2状态",
+        "address": "2",
+        "data_type": "bool",
+        "read_write": "R",
+        "description": "单点信息 - 断路器分合状态"
+      },
+      {
+        "id": "alarm_signal_1",
+        "name": "告警信号1",
+        "address": "100",
+        "data_type": "bool",
+        "read_write": "R",
+        "description": "单点信息 - 告警状态"
+      },
+      {
+        "id": "switch_pos_1",
+        "name": "开关位置1",
+        "address": "1001",
+        "data_type": "int16",
+        "read_write": "R",
+        "description": "双点信息 - 0=中间, 1=分, 2=合, 3=未定义"
+      },
+      {
+        "id": "voltage_a",
+        "name": "A相电压",
+        "address": "2001",
+        "data_type": "float32",
+        "unit": "V",
+        "scale": 1,
+        "read_write": "R",
+        "description": "测量值 - A相电压"
+      },
+      {
+        "id": "voltage_b",
+        "name": "B相电压",
+        "address": "2002",
+        "data_type": "float32",
+        "unit": "V",
+        "scale": 1,
+        "read_write": "R",
+        "description": "测量值 - B相电压"
+      },
+      {
+        "id": "voltage_c",
+        "name": "C相电压",
+        "address": "2003",
+        "data_type": "float32",
+        "unit": "V",
+        "scale": 1,
+        "read_write": "R",
+        "description": "测量值 - C相电压"
+      },
+      {
+        "id": "current_a",
+        "name": "A相电流",
+        "address": "2011",
+        "data_type": "float32",
+        "unit": "A",
+        "scale": 1,
+        "read_write": "R",
+        "description": "测量值 - A相电流"
+      },
+      {
+        "id": "current_b",
+        "name": "B相电流",
+        "address": "2012",
+        "data_type": "float32",
+        "unit": "A",
+        "scale": 1,
+        "read_write": "R",
+        "description": "测量值 - B相电流"
+      },
+      {
+        "id": "current_c",
+        "name": "C相电流",
+        "address": "2013",
+        "data_type": "float32",
+        "unit": "A",
+        "scale": 1,
+        "read_write": "R",
+        "description": "测量值 - C相电流"
+      },
+      {
+        "id": "active_power",
+        "name": "有功功率",
+        "address": "4001",
+        "data_type": "float32",
+        "unit": "kW",
+        "scale": 1,
+        "read_write": "R",
+        "description": "测量值 - 总有功功率"
+      },
+      {
+        "id": "reactive_power",
+        "name": "无功功率",
+        "address": "4002",
+        "data_type": "float32",
+        "unit": "kVar",
+        "scale": 1,
+        "read_write": "R",
+        "description": "测量值 - 总无功功率"
+      },
+      {
+        "id": "power_factor",
+        "name": "功率因数",
+        "address": "4003",
+        "data_type": "float32",
+        "unit": "",
+        "scale": 1,
+        "read_write": "R",
+        "description": "测量值 - 功率因数"
+      },
+      {
+        "id": "frequency",
+        "name": "频率",
+        "address": "4004",
+        "data_type": "float32",
+        "unit": "Hz",
+        "scale": 1,
+        "read_write": "R",
+        "description": "测量值 - 电网频率"
+      },
+      {
+        "id": "breaker_control_1",
+        "name": "断路器1控制",
+        "address": "5001",
+        "data_type": "bool",
+        "read_write": "RW",
+        "description": "单命令 - 0=分闸, 1=合闸"
+      },
+      {
+        "id": "breaker_control_2",
+        "name": "断路器2控制",
+        "address": "5002",
+        "data_type": "bool",
+        "read_write": "RW",
+        "description": "单命令 - 0=分闸, 1=合闸"
+      }
+    ]
+  }
+}

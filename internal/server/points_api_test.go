@@ -66,7 +66,7 @@ func (m *MockDriver) GetConnectionMetrics() (int64, int64, string, string, time.
 
 func TestGetDevicePoints_ProtocolFields(t *testing.T) {
 	// 1. Setup ChannelManager
-	cm := core.NewChannelManager(nil, nil)
+	cm := core.NewChannelManager(nil)
 
 	// 2. Setup Modbus Channel & Device
 	modbusCh := &model.Channel{

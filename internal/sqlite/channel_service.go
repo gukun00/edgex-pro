@@ -108,6 +108,63 @@ func (s *ChannelService) CreateChannel(ctx context.Context, channel *model.Chann
 	})
 }
 
+// UpdateChannel 更新单个通道（包含设备和点位）
+func (s *ChannelService) UpdateChannel(ctx context.Context, channel *model.Channel) error {
+	manager, err := GetDBManager()
+	if err != nil {
+		return err
+	}
+
+	return manager.ExecuteInTransaction(ctx, func(tx *sql.Tx) error {
+		// 1. 更新通道基本信息
+		if err := s.channelRepo.Update(ctx, channel); err != nil {
+			return fmt.Errorf("更新通道失败: %w", err)
+		}
+
+		// 2. 删除旧的设备记录
+		deleteDevicesQuery := `DELETE FROM devices WHERE channel_id=?`
+		if _, err := tx.ExecContext(ctx, deleteDevicesQuery, channel.ID); err != nil {
+			return fmt.Errorf("删除旧设备记录失败: %w", err)
+		}
+
+		// 3. 插入新的设备记录和点位
+		for _, device := range channel.Devices {
+			// 插入设备
+			deviceQuery := `INSERT INTO devices (id, channel_id, name, enable, interval, config, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+			_, err := tx.ExecContext(ctx, deviceQuery,
+				device.ID, channel.ID, device.Name, device.Enable,
+				device.Interval, device.Config,
+				time.Now().Format("2006-01-02 15:04:05"),
+				time.Now().Format("2006-01-02 15:04:05"),
+			)
+			if err != nil {
+				return fmt.Errorf("插入设备失败: %w", err)
+			}
+
+			// 插入点位
+			for _, point := range device.Points {
+				pointQuery := `INSERT INTO points (id, device_id, channel_id, name, address, data_type, read_write, unit, scale, offset, group_name, report_mode, threshold_high, threshold_low, function_code, register_type, format, word_order, read_formula, write_formula, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				_, err := tx.ExecContext(ctx, pointQuery,
+					point.ID, device.ID, channel.ID, point.Name, point.Address,
+					point.DataType, point.ReadWrite, point.Unit, point.Scale, point.Offset,
+					point.Group, point.ReportMode,
+					func() float64 { if point.Threshold != nil { return point.Threshold.High }; return 0 }(),
+					func() float64 { if point.Threshold != nil { return point.Threshold.Low }; return 0 }(),
+					point.FunctionCode, point.RegisterType,
+					point.Format, point.WordOrder, point.ReadFormula, point.WriteFormula,
+					time.Now().Format("2006-01-02 15:04:05"),
+					time.Now().Format("2006-01-02 15:04:05"),
+				)
+				if err != nil {
+					return fmt.Errorf("插入点位失败: %w", err)
+				}
+			}
+		}
+
+		return nil
+	})
+}
+
 func (s *ChannelService) GetDevicesByChannelID(ctx context.Context, channelID string) ([]*model.Device, error) {
 	return s.deviceRepo.GetByChannelID(ctx, channelID)
 }

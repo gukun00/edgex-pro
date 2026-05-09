@@ -1,0 +1,40 @@
+{
+  "channel": {
+    "id": "iec104_test_frontend",
+    "name": "前端参数测试通道",
+    "protocol": "iec104",
+    "enable": true,
+    "config": {
+      "ip": "192.168.1.1",
+      "port": 2404,
+      "commonAddress": 1,
+      "t0": 30,
+      "t1": 15,
+      "t2": 10,
+      "t3": 20,
+      "k": 12,
+      "w": 8,
+      "max_retries": 3,
+      "retry_interval": 1000
+    }
+  },
+  "device": {
+    "id": "rtu_test_001",
+    "name": "测试RTU设备",
+    "enable": true,
+    "interval": 5000000000,
+    "config": {
+      "common_address": 1
+    },
+    "points": [
+      {
+        "id": "test_voltage",
+        "name": "测试电压",
+        "address": "2001",
+        "data_type": "float32",
+        "unit": "V",
+        "read_write": "R"
+      }
+    ]
+  }
+}

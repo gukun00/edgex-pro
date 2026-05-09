@@ -26,3 +26,12 @@
       interval: 0s
       config: {}
       points: []
+- id: iec104_substation_001
+  name: 变电站IEC104通道123123
+  protocol: iec104
+  enable: true
+  config:
+    common_address: 1
+    ip: 192.168.1.100
+    port: 2404
+  devices: []

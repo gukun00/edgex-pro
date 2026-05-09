@@ -2,16 +2,15 @@ package managers
 
 import (
 	"context"
+	"edge-gateway/internal/core/pipeline"
+	"edge-gateway/internal/core/scheduler"
 	drv "edge-gateway/internal/driver"
 	"edge-gateway/internal/model"
-	"edge-gateway/internal/core/scheduler"
 	"edge-gateway/internal/sqlite"
-	"encoding/json"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,24 +40,25 @@ type ChannelManager struct {
 	channels             map[string]*model.Channel // channel.id -> channel
 	drivers              map[string]drv.Driver     // channel.id -> driver
 	driverMus            map[string]*sync.Mutex    // channel.id -> mutex for driver access
-	pipeline             *DataPipeline
+	pipeline             *pipeline.DataPipeline
 	stateManager         *CommunicationManageTemplate
 	deviceAdapterManager *scheduler.DeviceAdapterManager
 	protocolRegistry     *scheduler.ProtocolAdapterRegistry
 	collectionScheduler  *scheduler.CollectionScheduler
+	deviceCollector      *scheduler.DeviceCollector
 	channelService       *sqlite.ChannelService
 	mu                   sync.RWMutex
 	ctx                  context.Context
 	cancel               context.CancelFunc
-	saveFunc             func([]model.Channel) error
 	statusHandler        func(deviceID string, status int)
 }
 
-func NewChannelManager(pipeline *DataPipeline, saveFunc func([]model.Channel) error) *ChannelManager {
+func NewChannelManager(pipeline *pipeline.DataPipeline) *ChannelManager {
 	ctx, cancel := context.WithCancel(context.Background())
 	deviceAdapterManager := scheduler.NewDeviceAdapterManager()
 	protocolRegistry := scheduler.NewProtocolAdapterRegistry()
 	collectionScheduler := scheduler.NewCollectionScheduler(deviceAdapterManager, protocolRegistry)
+	deviceCollector := scheduler.NewDeviceCollector(deviceAdapterManager, collectionScheduler)
 
 	channelService, err := sqlite.NewChannelService()
 	if err != nil {
@@ -74,10 +74,10 @@ func NewChannelManager(pipeline *DataPipeline, saveFunc func([]model.Channel) er
 		deviceAdapterManager: deviceAdapterManager,
 		protocolRegistry:     protocolRegistry,
 		collectionScheduler:  collectionScheduler,
+		deviceCollector:      deviceCollector,
 		channelService:       channelService,
 		ctx:                  ctx,
 		cancel:               cancel,
-		saveFunc:             saveFunc,
 	}
 
 	// Wire state manager events
@@ -191,6 +191,15 @@ func (cm *ChannelManager) AddChannel(ch *model.Channel) error {
 		return fmt.Errorf("failed to init driver: %v", err)
 	}
 
+	// Persist to SQLite first (ensure data safety before updating cache)
+	if cm.channelService != nil {
+		if err := cm.channelService.CreateChannel(cm.ctx, ch); err != nil {
+			zap.L().Error("Failed to save channel to database", zap.String("channel", ch.Name), zap.Error(err))
+			return fmt.Errorf("failed to persist channel: %w", err)
+		}
+	}
+
+	// Update memory cache after successful persistence
 	cm.channels[ch.ID] = ch
 	cm.drivers[ch.ID] = d
 	cm.driverMus[ch.ID] = &sync.Mutex{}
@@ -201,73 +210,102 @@ func (cm *ChannelManager) AddChannel(ch *model.Channel) error {
 		cm.stateManager.RegisterNode(dev.ID, dev.Name)
 	}
 
-	// Persist
-	if cm.saveFunc != nil {
-		channels := make([]model.Channel, 0, len(cm.channels))
-		for _, c := range cm.channels {
-			channels = append(channels, *c)
-		}
-		// Since map iteration order is random, this might reshuffle channels in config.
-		// For now it's acceptable, or we can maintain order if needed.
-		if err := cm.saveFunc(channels); err != nil {
-			zap.L().Warn("Failed to save config after adding channel", zap.Error(err))
-		}
-	}
-
 	zap.L().Info("Channel added", zap.String("channel", ch.Name), zap.String("protocol", ch.Protocol), zap.Int("device_count", len(ch.Devices)))
 	return nil
 }
 
 // UpdateChannel 更新采集通道
 func (cm *ChannelManager) UpdateChannel(ch *model.Channel) error {
-	// 1. Stop existing channel
-	cm.StopChannel(ch.ID)
-
 	cm.mu.Lock()
 	defer cm.mu.Unlock()
 
-	// 格式化所有设备配置
-	for i := range ch.Devices {
-		sanitizeDeviceConfig(ch.Devices[i].Config)
+	// 1. 验证通道是否存在
+	oldCh, exists := cm.channels[ch.ID]
+	if !exists {
+		return fmt.Errorf("channel %s not found", ch.ID)
 	}
 
-	// 2. Re-init driver with new config
+	// 2. 记录更新前的状态（用于判断是否需要重启）
+	wasRunning := oldCh.Enable
+
+	// 3. 格式化所有设备配置
+	for i := range ch.Devices {
+		sanitizeDeviceConfig(ch.Devices[i].Config)
+		// Modbus 协议自动生成点位
+		if (ch.Protocol == "modbus-tcp" || ch.Protocol == "modbus-rtu" || ch.Protocol == "modbus-rtu-over-tcp") && ch.Devices[i].Config != nil {
+			if _, ok := ch.Devices[i].Config["auto_points_range"]; ok && len(ch.Devices[i].Points) == 0 {
+				cm.autoGenerateModbusPointsFromConfig(&ch.Devices[i])
+			}
+		}
+	}
+
+	// 4. 持久化到数据库（优先保证数据安全）
+	if cm.channelService == nil {
+		return fmt.Errorf("channel service not initialized, cannot persist channel config")
+	}
+	if err := cm.channelService.UpdateChannel(cm.ctx, ch); err != nil {
+		zap.L().Error("Failed to update channel in database", zap.String("channel", ch.Name), zap.Error(err))
+		return fmt.Errorf("failed to persist channel config: %w", err)
+	}
+
+	// 5. 停止旧的采集循环（如果正在运行）
+	if wasRunning {
+		cm.mu.Unlock() // 临时释放锁，避免死锁
+		cm.stopChannelInternal(ch.ID)
+		cm.mu.Lock()
+	}
+
+	// 6. 清理旧驱动（如果存在）
+	if oldDriver, ok := cm.drivers[ch.ID]; ok {
+		oldDriver.Disconnect()
+		delete(cm.drivers, ch.ID)
+	}
+
+	// 7. 初始化新驱动
 	d, ok := drv.GetDriver(ch.Protocol)
 	if !ok {
 		return fmt.Errorf("driver for protocol %s not found", ch.Protocol)
 	}
+
 	err := d.Init(model.DriverConfig{
 		ChannelID: ch.ID,
+		Protocol:  ch.Protocol,
 		Config:    ch.Config,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to init driver: %v", err)
 	}
 
-	// 3. Update map
+	// 8. 更新内存缓存
 	cm.channels[ch.ID] = ch
 	cm.drivers[ch.ID] = d
 	if _, ok := cm.driverMus[ch.ID]; !ok {
 		cm.driverMus[ch.ID] = &sync.Mutex{}
 	}
 
-	// Register all devices in state manager
+	// 9. 注册设备到状态管理器
+	cm.stateManager.RegisterNode(ch.ID, ch.Name)
 	for _, dev := range ch.Devices {
 		cm.stateManager.RegisterNode(dev.ID, dev.Name)
 	}
 
-	// 4. Persist
-	if cm.saveFunc != nil {
-		channels := make([]model.Channel, 0, len(cm.channels))
-		for _, c := range cm.channels {
-			channels = append(channels, *c)
+	// 10. 如果通道是启用状态，自动重新启动
+	if ch.Enable {
+		cm.mu.Unlock() // 释放锁，让 StartChannel 可以获取锁
+		if err := cm.StartChannel(ch.ID); err != nil {
+			zap.L().Warn("Failed to auto-restart channel after update", 
+				zap.String("channel", ch.Name), 
+				zap.Error(err))
+			// 不返回错误，因为更新本身已经成功
 		}
-		if err := cm.saveFunc(channels); err != nil {
-			zap.L().Warn("Failed to save config after updating channel", zap.Error(err))
-		}
+		cm.mu.Lock()
 	}
 
-	zap.L().Info("Channel updated", zap.String("channel", ch.Name))
+	zap.L().Info("Channel updated successfully", 
+		zap.String("channel", ch.Name),
+		zap.String("protocol", ch.Protocol),
+		zap.Int("device_count", len(ch.Devices)),
+		zap.Bool("auto_restarted", ch.Enable))
 	return nil
 }
 
@@ -283,20 +321,18 @@ func (cm *ChannelManager) RemoveChannel(channelID string) error {
 		return fmt.Errorf("channel not found")
 	}
 
+	// Persist to SQLite first (ensure data safety before updating cache)
+	if cm.channelService != nil {
+		if err := cm.channelService.DeleteChannel(cm.ctx, channelID); err != nil {
+			zap.L().Error("Failed to delete channel from database", zap.String("channel_id", channelID), zap.Error(err))
+			return fmt.Errorf("failed to delete channel: %w", err)
+		}
+	}
+
+	// Update memory cache after successful persistence
 	delete(cm.channels, channelID)
 	delete(cm.drivers, channelID)
 	delete(cm.driverMus, channelID)
-
-	// 2. Persist
-	if cm.saveFunc != nil {
-		channels := make([]model.Channel, 0, len(cm.channels))
-		for _, c := range cm.channels {
-			channels = append(channels, *c)
-		}
-		if err := cm.saveFunc(channels); err != nil {
-			zap.L().Warn("Failed to save config after removing channel", zap.Error(err))
-		}
-	}
 
 	zap.L().Info("Channel removed", zap.String("channel_id", channelID))
 	return nil
@@ -423,8 +459,33 @@ func (cm *ChannelManager) StartChannel(channelID string) error {
 			continue
 		}
 
+		// 获取设备节点
+		node := cm.stateManager.GetNode(devCopy.ID)
+		if node == nil {
+			zap.L().Warn("Device node not found in state manager", zap.String("device", devCopy.Name))
+			continue
+		}
+
+		// 转换节点类型
+		collectorNode := convertToSchedulerNode(node)
+
 		// 在 goroutine 中启动设备采集循环
-		go cm.deviceLoop(&devCopy, d, ch)
+		go cm.deviceCollector.DeviceLoop(&devCopy, d, ch, collectorNode, &scheduler.DeviceLoopConfig{
+			Ctx:      cm.ctx,
+			StopChan: devCopy.StopChan,
+			ShouldCollectFn: func(n *scheduler.DeviceNodeTemplate) bool {
+				return cm.stateManager.ShouldCollect(convertToManagerNode(n))
+			},
+			FinalizeCollectFn: func(n *scheduler.DeviceNodeTemplate, ctx *scheduler.CollectContext) {
+				cm.stateManager.FinalizeCollect(convertToManagerNode(n), convertToManagerCollectContext(ctx))
+			},
+			PipelinePushFn: cm.pipeline.Push,
+			DriverMutexGetter: func(channelID string) interface{} {
+				cm.mu.RLock()
+				defer cm.mu.RUnlock()
+				return cm.driverMus[channelID]
+			},
+		})
 	}
 
 	zap.L().Info("Channel started", zap.String("channel", ch.Name), zap.Int("device_count", len(ch.Devices)))
@@ -453,6 +514,32 @@ func (cm *ChannelManager) StopChannel(channelID string) {
 
 	// 断开驱动连接
 	d.Disconnect()
+}
+
+// stopChannelInternal 内部停止方法（调用者必须持有锁）
+// 用于 UpdateChannel 等需要原子操作的场景
+func (cm *ChannelManager) stopChannelInternal(channelID string) {
+	ch, ok := cm.channels[channelID]
+	d, okDrv := cm.drivers[channelID]
+
+	if !ok || !okDrv {
+		return
+	}
+
+	// 通知所有设备停止
+	for i := range ch.Devices {
+		if ch.Devices[i].StopChan != nil {
+			select {
+			case ch.Devices[i].StopChan <- struct{}{}:
+				zap.L().Info("Device stopping during update", zap.String("device", ch.Devices[i].Name))
+			default:
+			}
+		}
+	}
+
+	// 断开驱动连接
+	d.Disconnect()
+	zap.L().Info("Driver disconnected during channel update", zap.String("channel", channelID))
 }
 
 // GetChannels 获取所有通道
@@ -1163,393 +1250,6 @@ func (cm *ChannelManager) GetDevicePointsWithData(channelID, deviceID string) ([
 	//return points, nil
 }
 
-// validateDeviceInterval 验证设备采集间隔
-func (cm *ChannelManager) validateDeviceInterval(dev *model.Device) (time.Duration, bool) {
-	// 检查设备是否为 nil
-	if dev == nil {
-		zap.L().Error("Device is nil in validateDeviceInterval")
-		return 0, false
-	}
-
-	// 检查设备名称是否为空
-	if dev.Name == "" {
-		zap.L().Error("Device name is empty in validateDeviceInterval")
-		return 0, false
-	}
-
-	// 检查设备采集间隔是否为正数
-	if dev.Interval <= 0 {
-		zap.L().Warn("Device interval must be positive", zap.String("device", dev.Name), zap.Duration("interval", time.Duration(dev.Interval)))
-		return 0, false
-	}
-
-	// 转换为时间间隔
-	interval := time.Duration(dev.Interval)
-
-	// 确保 interval 至少为 1 纳秒
-	if interval < time.Nanosecond {
-		interval = time.Nanosecond
-		zap.L().Warn("Device interval is too small, setting to 1ns", zap.String("device", dev.Name), zap.Duration("interval", interval))
-	}
-
-	return interval, true
-}
-
-// deviceLoop 设备采集循环
-func (cm *ChannelManager) deviceLoop(dev *model.Device, d drv.Driver, ch *model.Channel) {
-	// 验证设备间隔
-	interval, valid := cm.validateDeviceInterval(dev)
-	if !valid {
-		return
-	}
-
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	node := cm.stateManager.GetNode(dev.ID)
-	if node == nil {
-		zap.L().Warn("Device node not found in state manager", zap.String("device", dev.Name))
-		return
-	}
-
-	var offset time.Duration
-	for i := range ch.Devices {
-		if ch.Devices[i].ID == dev.ID {
-			offset = time.Duration(i) * 12 * time.Millisecond
-			break
-		}
-	}
-
-	for {
-		select {
-		case <-cm.ctx.Done():
-			return
-		case <-dev.StopChan:
-			return
-		case <-ticker.C:
-			time.Sleep(offset)
-			if !cm.stateManager.ShouldCollect(node) {
-				zap.L().Debug("Device skipped collection",
-					zap.String("device", dev.Name),
-					zap.Any("state", node.Runtime.State),
-					zap.Time("next_retry", node.Runtime.NextRetryTime))
-				continue
-			}
-
-			cm.collectDevice(dev, d, ch, node)
-		}
-	}
-}
-
-// validatePoint validates point configuration based on channel protocol
-func (cm *ChannelManager) validatePoint(ch *model.Channel, point *model.Point) error {
-	switch ch.Protocol {
-	case "modbus-tcp", "modbus-rtu", "modbus-rtu-over-tcp":
-		return cm.validateModbusPoint(point)
-	case "bacnet-ip":
-		return cm.validateBACnetPoint(point)
-	case "s7":
-		return cm.validateS7Point(point)
-	case "dlt645":
-		return cm.validateDLT645Point(point)
-	case "ethernet-ip":
-		return cm.validateEtherNetIPPoint(point)
-	case "mitsubishi-slmp":
-		return cm.validateMitsubishiPoint(point)
-	case "omron-fins":
-		return cm.validateOmronFinsPoint(point)
-	default:
-		return nil
-	}
-}
-
-func (cm *ChannelManager) validateOmronFinsPoint(point *model.Point) error {
-	if point.Address == "" {
-		return fmt.Errorf("omron address cannot be empty")
-	}
-	// Basic regex for Omron FINS Address
-	// Supports: D100, CIO1.2, W3.4, H4.15L, EM10.100
-	re := regexp.MustCompile(`^(?i)(CIO|A|W|H|D|P|F|EM\d*)(\d+)(\.\d+)?([HL]|\.\d+[HL]?)?$`)
-	if !re.MatchString(point.Address) {
-		return fmt.Errorf("invalid omron address format: e.g. D100, W3.4, CIO1.2, EM10.100")
-	}
-	return nil
-}
-
-func (cm *ChannelManager) validateMitsubishiPoint(point *model.Point) error {
-	if point.Address == "" {
-		return fmt.Errorf("mitsubishi address cannot be empty")
-	}
-	// Basic check for AREA ADDRESS
-	re := regexp.MustCompile(`^([A-Z]+)([0-9]+)`)
-	if !re.MatchString(strings.ToUpper(point.Address)) {
-		return fmt.Errorf("invalid mitsubishi address format: e.g. D100, M0, X10")
-	}
-	return nil
-}
-
-func (cm *ChannelManager) validateModbusPoint(point *model.Point) error {
-	if _, err := strconv.Atoi(point.Address); err != nil {
-		return fmt.Errorf("invalid modbus address '%s': must be an integer", point.Address)
-	}
-	switch point.DataType {
-	case "int16", "uint16", "int32", "uint32", "float32", "float64", "bool":
-		return nil
-	default:
-		return fmt.Errorf("invalid modbus datatype '%s'", point.DataType)
-	}
-}
-
-func (cm *ChannelManager) validateBACnetPoint(point *model.Point) error {
-	parts := strings.Split(point.Address, ":")
-	if len(parts) != 2 {
-		return fmt.Errorf("invalid bacnet address '%s': format must be ObjectType:Instance", point.Address)
-	}
-
-	validTypes := map[string]bool{
-		"AnalogInput": true, "AnalogOutput": true, "AnalogValue": true,
-		"BinaryInput": true, "BinaryOutput": true, "BinaryValue": true,
-		"MultiStateInput": true, "MultiStateOutput": true, "MultiStateValue": true,
-	}
-	if !validTypes[parts[0]] {
-		return fmt.Errorf("invalid bacnet object type '%s'", parts[0])
-	}
-
-	if _, err := strconv.Atoi(parts[1]); err != nil {
-		return fmt.Errorf("invalid bacnet instance '%s': must be an integer", parts[1])
-	}
-	return nil
-}
-
-func (cm *ChannelManager) validateS7Point(point *model.Point) error {
-	if point.Address == "" {
-		return fmt.Errorf("s7 address cannot be empty")
-	}
-	return nil
-}
-
-func (cm *ChannelManager) validateDLT645Point(point *model.Point) error {
-	if point.Address == "" {
-		return fmt.Errorf("dlt645 address cannot be empty")
-	}
-	// Basic format check: Address#DataID
-	parts := strings.Split(point.Address, "#")
-	if len(parts) != 2 {
-		return fmt.Errorf("invalid dlt645 address format: must be Address#DataID")
-	}
-	return nil
-}
-
-func (cm *ChannelManager) validateEtherNetIPPoint(point *model.Point) error {
-	if point.Address == "" {
-		return fmt.Errorf("ethernet/ip tag name cannot be empty")
-	}
-	return nil
-}
-
-// collectDevice 从设备采集数据
-func (cm *ChannelManager) collectDevice(dev *model.Device, d drv.Driver, ch *model.Channel, node *DeviceNodeTemplate) {
-	start := time.Now()
-	defer func() {
-		duration := time.Since(start)
-		zap.L().Info("Device collection cycle finished",
-			zap.String("device", dev.Name),
-			zap.Int("point_count", len(dev.Points)),
-			zap.String("duration", fmt.Sprintf("%.3fs", duration.Seconds())),
-		)
-	}()
-
-	zap.L().Info("PollStart", zap.String("device", dev.Name), zap.Time("ts", time.Now()))
-
-	// 获取设备适配器
-	adapter := cm.deviceAdapterManager.GetAdapter(dev.ID)
-
-	// 优化采集参数
-	params, err := adapter.OptimizeCollectionParams(dev.ID)
-	if err != nil {
-		zap.L().Warn("Failed to optimize collection parameters", zap.String("device", dev.Name), zap.Error(err))
-	}
-
-	// 根据优化参数设置超时
-	timeout := 5 * time.Second
-	if rtt, ok := params["rtt"].(int64); ok {
-		timeout = time.Duration(rtt*3) * time.Microsecond
-		if timeout < 1*time.Second {
-			timeout = 1 * time.Second
-		} else if timeout > 10*time.Second {
-			timeout = 10 * time.Second
-		}
-	} else if node.Runtime.State != NodeStateOnline {
-		timeout = 200 * time.Millisecond
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-
-	// 获取驱动互斥锁
-	cm.mu.RLock()
-	mu, okMu := cm.driverMus[ch.ID]
-	cm.mu.RUnlock()
-
-	if okMu {
-		mu.Lock()
-		defer mu.Unlock()
-	}
-
-	// 设置从机 ID
-	if slaveID, ok := dev.Config["slave_id"]; ok {
-		if slaveIDUint, ok := slaveID.(float64); ok {
-			d.SetSlaveID(uint8(slaveIDUint))
-		} else if slaveIDInt, ok := slaveID.(int); ok {
-			d.SetSlaveID(uint8(slaveIDInt))
-		}
-	}
-
-	// 设置设备配置 (BACnet 等需要 IP/Port)
-	// Inject _internal_device_id for BACnet driver mapping
-	config := make(map[string]any)
-	for k, v := range dev.Config {
-		config[k] = v
-	}
-	config["_internal_device_id"] = dev.ID
-
-	if err := d.SetDeviceConfig(config); err != nil {
-		zap.L().Error("Failed to set device config", zap.String("device", dev.Name), zap.Error(err))
-	}
-
-	// Ensure DeviceID is set on points for the driver
-	for i := range dev.Points {
-		dev.Points[i].DeviceID = dev.ID
-	}
-
-	// 优化批量读取
-	batches := cm.collectionScheduler.OptimizeBatchRead(dev.ID, dev.Points)
-	var allResults []model.Value
-
-	// 批量读取数据
-	for _, batch := range batches {
-		batchStart := time.Now()
-		batchResults, err := d.ReadPoints(ctx, batch)
-		batchDuration := time.Since(batchStart)
-
-		// 更新RTT
-		adapter.UpdateRTT(dev.ID, batchDuration.Microseconds())
-
-		if err != nil {
-			zap.L().Error("Error reading batch from device", zap.String("device", dev.Name), zap.String("channel", ch.Name), zap.Error(err))
-			continue
-		}
-
-		// 将map转换为slice
-		for _, result := range batchResults {
-			allResults = append(allResults, result)
-		}
-	}
-
-	// 统计采集结果
-	successCount := 0
-	failCount := 0
-	now := time.Now()
-
-	// 构建点位配置映射，用于快速获取点位信息
-	pointMap := make(map[string]model.Point)
-	for _, p := range dev.Points {
-		pointMap[p.ID] = p
-	}
-
-	for _, result := range allResults {
-		// 获取点位配置
-		point := pointMap[result.PointID]
-
-		// 构建 tag_info JSON（测点额外信息）
-		tagInfoMap := map[string]interface{}{
-			"data_type":     point.DataType,
-			"read_write":    point.ReadWrite,
-			"scale":         point.Scale,
-			"offset":        point.Offset,
-			"register_type": point.RegisterType.String(),
-		}
-		tagInfo := "{}"
-		if infoBytes, err := json.Marshal(tagInfoMap); err == nil {
-			tagInfo = string(infoBytes)
-		}
-
-		// 发送到管道
-		val := model.Value{
-			ChannelID: ch.ID,
-			DeviceID:  dev.ID,
-			PointID:   result.PointID,
-			Value:     result.Value,
-			Quality:   result.Quality,
-			TS:        now,
-			// TDengine专用字段
-			TagName: point.Name, // 测点名称
-			TagDesc: point.Name, // 测点描述（暂时使用Name，后续可扩展）
-			TagUnit: point.Unit, // 测点单位
-			TagInfo: tagInfo,    // 测点额外信息（JSON格式）
-		}
-		// 推入数据管道，驱动存储与WebSocket广播
-		cm.pipeline.Push(val)
-
-		// 统计成功/失败
-		if result.Quality == "Good" {
-			successCount++
-		} else {
-			failCount++
-		}
-	}
-
-	// 使用 FinalizeCollect 进行状态裁决
-	// 如果有点位但没有结果，视为失败
-	if len(dev.Points) > 0 && len(allResults) == 0 {
-		failCount = len(dev.Points) // 假设所有点位都失败
-	}
-
-	// Update Device Metrics
-	if mc := model.GetGlobalMetricsCollector(); mc != nil {
-		mc.UpdateDeviceMetrics(dev.ID, func(m *model.DeviceMetrics) {
-			total := successCount + failCount
-			if total > 0 {
-				m.PointSuccessRate = float64(successCount) / float64(total)
-			} else {
-				m.PointSuccessRate = 0
-			}
-			m.AbnormalPoints = failCount
-			if failCount == len(dev.Points) && len(dev.Points) > 0 {
-				m.ConsecutiveFailures++
-			} else {
-				m.ConsecutiveFailures = 0
-			}
-			m.LastCollectTime = now
-			m.State = int(node.Runtime.State)
-		})
-	}
-
-	// 更新设备画像
-	profile, err := adapter.GetDeviceProfile(dev.ID)
-	if err == nil {
-		total := successCount + failCount
-		if total > 0 {
-			profile.CollectionSuccessRate = float64(successCount) / float64(total)
-		}
-		profile.AbnormalPointCount = failCount
-		if failCount == len(dev.Points) && len(dev.Points) > 0 {
-			profile.ConsecutiveFailures++
-		} else {
-			profile.ConsecutiveFailures = 0
-		}
-		profile.LastUpdated = now
-		adapter.UpdateDeviceProfile(profile)
-	}
-
-	collectCtx := &CollectContext{
-		TotalCmd:   successCount + failCount,
-		SuccessCmd: successCount,
-		FailCmd:    failCount,
-	}
-	cm.stateManager.FinalizeCollect(node, collectCtx)
-}
-
 // WritePoint 写入指定通道下设备点位的值
 func (cm *ChannelManager) WritePoint(channelID, deviceID, pointID string, value any) error {
 	cm.mu.RLock()
@@ -1910,7 +1610,7 @@ func (cm *ChannelManager) AddDevice(channelID string, dev *model.Device) error {
 			// Validate and append
 			for _, p := range defaultPoints {
 				p.DeviceID = dev.ID
-				if err := cm.validateDLT645Point(&p); err == nil {
+				if err := cm.deviceCollector.ValidatePoint(ch, &p); err == nil {
 					dev.Points = append(dev.Points, p)
 				} else {
 					zap.L().Warn("Failed to validate default DLT645 point", zap.String("point", p.Name), zap.Error(err))
@@ -1956,8 +1656,30 @@ func (cm *ChannelManager) AddDevice(channelID string, dev *model.Device) error {
 		// 获取切片中最新的那个设备的指针
 		newDev := &ch.Devices[len(ch.Devices)-1]
 		if newDev.Interval > 0 {
-			go cm.deviceLoop(newDev, d, ch)
-			zap.L().Info("Device started", zap.String("device", dev.Name))
+			// 获取设备节点
+			node := cm.stateManager.GetNode(newDev.ID)
+			if node != nil {
+				collectorNode := convertToSchedulerNode(node)
+				go cm.deviceCollector.DeviceLoop(newDev, d, ch, collectorNode, &scheduler.DeviceLoopConfig{
+					Ctx:      cm.ctx,
+					StopChan: newDev.StopChan,
+					ShouldCollectFn: func(n *scheduler.DeviceNodeTemplate) bool {
+						return cm.stateManager.ShouldCollect(convertToManagerNode(n))
+					},
+					FinalizeCollectFn: func(n *scheduler.DeviceNodeTemplate, ctx *scheduler.CollectContext) {
+						cm.stateManager.FinalizeCollect(convertToManagerNode(n), convertToManagerCollectContext(ctx))
+					},
+					PipelinePushFn: cm.pipeline.Push,
+					DriverMutexGetter: func(channelID string) interface{} {
+						cm.mu.RLock()
+						defer cm.mu.RUnlock()
+						return cm.driverMus[channelID]
+					},
+				})
+				zap.L().Info("Device started", zap.String("device", dev.Name))
+			} else {
+				zap.L().Warn("Device node not found in state manager", zap.String("device", dev.Name))
+			}
 		} else {
 			zap.L().Warn("Device interval must be positive, skipping start", zap.String("device", dev.Name), zap.Duration("interval", time.Duration(newDev.Interval)))
 		}
@@ -2069,7 +1791,7 @@ func (cm *ChannelManager) AddPoint(channelID, deviceID string, point *model.Poin
 	}
 
 	// Validate point based on protocol
-	if err := cm.validatePoint(ch, point); err != nil {
+	if err := cm.deviceCollector.ValidatePoint(ch, point); err != nil {
 		return err
 	}
 
@@ -2171,7 +1893,7 @@ func (cm *ChannelManager) AddPoints(channelID, deviceID string, points []model.P
 		}
 
 		// 协议级校验
-		if err := cm.validatePoint(ch, &points[i]); err != nil {
+		if err := cm.deviceCollector.ValidatePoint(ch, &points[i]); err != nil {
 			return err
 		}
 	}
@@ -2248,7 +1970,7 @@ func (cm *ChannelManager) UpdatePoint(channelID, deviceID, pointID string, point
 	dev := &ch.Devices[idx]
 
 	// Validate point based on protocol
-	if err := cm.validatePoint(ch, point); err != nil {
+	if err := cm.deviceCollector.ValidatePoint(ch, point); err != nil {
 		return err
 	}
 
@@ -2503,8 +2225,30 @@ func (cm *ChannelManager) restartDeviceLocked(ch *model.Channel, deviceIdx int) 
 			return nil
 		}
 
-		go cm.deviceLoop(&devCopy, d, ch)
-		zap.L().Info("Device restarted with updated points", zap.String("device", dev.Name))
+		// 获取设备节点
+		node := cm.stateManager.GetNode(devCopy.ID)
+		if node != nil {
+			collectorNode := convertToSchedulerNode(node)
+			go cm.deviceCollector.DeviceLoop(&devCopy, d, ch, collectorNode, &scheduler.DeviceLoopConfig{
+				Ctx:      cm.ctx,
+				StopChan: devCopy.StopChan,
+				ShouldCollectFn: func(n *scheduler.DeviceNodeTemplate) bool {
+					return cm.stateManager.ShouldCollect(convertToManagerNode(n))
+				},
+				FinalizeCollectFn: func(n *scheduler.DeviceNodeTemplate, ctx *scheduler.CollectContext) {
+					cm.stateManager.FinalizeCollect(convertToManagerNode(n), convertToManagerCollectContext(ctx))
+				},
+				PipelinePushFn: cm.pipeline.Push,
+				DriverMutexGetter: func(channelID string) interface{} {
+					cm.mu.RLock()
+					defer cm.mu.RUnlock()
+					return cm.driverMus[channelID]
+				},
+			})
+			zap.L().Info("Device restarted with updated points", zap.String("device", dev.Name))
+		} else {
+			zap.L().Warn("Device node not found in state manager", zap.String("device", dev.Name))
+		}
 	}
 
 	return cm.saveChannels()
@@ -2552,8 +2296,30 @@ func (cm *ChannelManager) UpdateDevice(channelID string, dev *model.Device) erro
 	if d, ok := cm.drivers[channelID]; ok && ch.Enable && dev.Enable {
 		newDev := &ch.Devices[idx]
 		if newDev.Interval > 0 {
-			go cm.deviceLoop(newDev, d, ch)
-			zap.L().Info("Device restarted", zap.String("device", dev.Name))
+			// 获取设备节点
+			node := cm.stateManager.GetNode(newDev.ID)
+			if node != nil {
+				collectorNode := convertToSchedulerNode(node)
+				go cm.deviceCollector.DeviceLoop(newDev, d, ch, collectorNode, &scheduler.DeviceLoopConfig{
+					Ctx:      cm.ctx,
+					StopChan: newDev.StopChan,
+					ShouldCollectFn: func(n *scheduler.DeviceNodeTemplate) bool {
+						return cm.stateManager.ShouldCollect(convertToManagerNode(n))
+					},
+					FinalizeCollectFn: func(n *scheduler.DeviceNodeTemplate, ctx *scheduler.CollectContext) {
+						cm.stateManager.FinalizeCollect(convertToManagerNode(n), convertToManagerCollectContext(ctx))
+					},
+					PipelinePushFn: cm.pipeline.Push,
+					DriverMutexGetter: func(channelID string) interface{} {
+						cm.mu.RLock()
+						defer cm.mu.RUnlock()
+						return cm.driverMus[channelID]
+					},
+				})
+				zap.L().Info("Device restarted", zap.String("device", dev.Name))
+			} else {
+				zap.L().Warn("Device node not found in state manager", zap.String("device", dev.Name))
+			}
 		} else {
 			zap.L().Warn("Device interval must be positive, skipping restart", zap.String("device", dev.Name), zap.Duration("interval", time.Duration(newDev.Interval)))
 		}
@@ -2629,31 +2395,10 @@ func (cm *ChannelManager) RemoveDevices(channelID string, deviceIDs []string) er
 }
 
 // saveChannels 辅助方法：保存所有通道配置
+// Deprecated: 已移除 YAML 支持，所有持久化通过 channelService 在各自方法中完成
 func (cm *ChannelManager) saveChannels() error {
-	if cm.saveFunc != nil {
-		channels := make([]model.Channel, 0, len(cm.channels))
-		for _, c := range cm.channels {
-			channels = append(channels, *c)
-		}
-		// Debug: log format/word_order for points being saved to help troubleshoot persistence issues
-		for _, c := range channels {
-			for _, d := range c.Devices {
-				for _, p := range d.Points {
-					zap.L().Debug("Saving point config",
-						zap.String("channel", c.ID),
-						zap.String("device", d.ID),
-						zap.String("point", p.ID),
-						zap.String("format", p.Format),
-						zap.String("word_order", p.WordOrder),
-					)
-				}
-			}
-		}
-		if err := cm.saveFunc(channels); err != nil {
-			zap.L().Warn("Failed to save config", zap.Error(err))
-			return err
-		}
-	}
+	// SQLite 持久化已在各方法内部完成（AddPoint, UpdatePoint, DeletePoint 等）
+	// 此方法保留仅为兼容性，不再执行任何操作
 	return nil
 }
 
@@ -2748,4 +2493,55 @@ func (cm *ChannelManager) autoGenerateModbusPointsFromConfig(dev *model.Device) 
 		}
 	}
 	dev.Points = points
+}
+
+// convertToSchedulerNode 将 managers.DeviceNodeTemplate 转换为 scheduler.DeviceNodeTemplate
+func convertToSchedulerNode(node *DeviceNodeTemplate) *scheduler.DeviceNodeTemplate {
+	if node == nil {
+		return nil
+	}
+	return &scheduler.DeviceNodeTemplate{
+		DeviceID: node.DeviceID,
+		Name:     node.Name,
+		Runtime: &scheduler.NodeRuntimeState{
+			FailCount:     node.Runtime.FailCount,
+			SuccessCount:  node.Runtime.SuccessCount,
+			LastSuccess:   node.Runtime.LastSuccess,
+			LastFailTime:  node.Runtime.LastFailTime,
+			NextRetryTime: node.Runtime.NextRetryTime,
+			State:         scheduler.NodeState(node.Runtime.State),
+		},
+	}
+}
+
+// convertToManagerNode 将 scheduler.DeviceNodeTemplate 转换为 managers.DeviceNodeTemplate
+func convertToManagerNode(node *scheduler.DeviceNodeTemplate) *DeviceNodeTemplate {
+	if node == nil {
+		return nil
+	}
+	return &DeviceNodeTemplate{
+		DeviceID: node.DeviceID,
+		Name:     node.Name,
+		Runtime: &NodeRuntimeState{
+			FailCount:     node.Runtime.FailCount,
+			SuccessCount:  node.Runtime.SuccessCount,
+			LastSuccess:   node.Runtime.LastSuccess,
+			LastFailTime:  node.Runtime.LastFailTime,
+			NextRetryTime: node.Runtime.NextRetryTime,
+			State:         NodeState(node.Runtime.State),
+		},
+	}
+}
+
+// convertToManagerCollectContext 将 scheduler.CollectContext 转换为 managers.CollectContext
+func convertToManagerCollectContext(ctx *scheduler.CollectContext) *CollectContext {
+	if ctx == nil {
+		return nil
+	}
+	return &CollectContext{
+		TotalCmd:   ctx.TotalCmd,
+		SuccessCmd: ctx.SuccessCmd,
+		FailCmd:    ctx.FailCmd,
+		PanicOccur: ctx.PanicOccur,
+	}
 }

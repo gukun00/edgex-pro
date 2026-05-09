@@ -2,7 +2,9 @@ package server
 
 import (
 	"bytes"
+	"edge-gateway/internal/core/edge"
 	"edge-gateway/internal/core/managers"
+	"edge-gateway/internal/core/pipeline"
 	"edge-gateway/internal/model"
 	"edge-gateway/internal/pkg/logger"
 	"edge-gateway/internal/storage"
@@ -31,10 +33,10 @@ type SystemStats struct {
 }
 
 type DashboardSummary struct {
-	Channels   []model.ChannelStatus          `json:"channels"`
-	Northbound []managers.NorthboundStatus    `json:"northbound"`
-	EdgeRules  managers.EdgeComputeMetrics    `json:"edge_rules"`
-	System     SystemStats                    `json:"system"`
+	Channels   []model.ChannelStatus       `json:"channels"`
+	Northbound []managers.NorthboundStatus `json:"northbound"`
+	EdgeRules  edge.Metrics                `json:"edge_rules"`
+	System     SystemStats                 `json:"system"`
 }
 
 type Server struct {
@@ -42,9 +44,9 @@ type Server struct {
 	cm                 *managers.ChannelManager
 	storage            *storage.Storage
 	hub                *Hub
-	pipeline           *managers.DataPipeline
+	pipeline           *pipeline.DataPipeline
 	nbm                *managers.NorthboundManager
-	ecm                *managers.EdgeComputeManager
+	ecm                *edge.Engine
 	sm                 *managers.SystemManager
 	dsm                *managers.DeviceStorageManager
 	logBroadcaster     *logger.LogBroadcaster
@@ -53,7 +55,7 @@ type Server struct {
 	randomWriteRunning bool
 }
 
-func NewServer(cm *managers.ChannelManager, st *storage.Storage, pl *managers.DataPipeline, nbm *managers.NorthboundManager, ecm *managers.EdgeComputeManager, sm *managers.SystemManager, dsm *managers.DeviceStorageManager, logBroadcaster *logger.LogBroadcaster) *Server {
+func NewServer(cm *managers.ChannelManager, st *storage.Storage, pl *pipeline.DataPipeline, nbm *managers.NorthboundManager, ecm *edge.Engine, sm *managers.SystemManager, dsm *managers.DeviceStorageManager, logBroadcaster *logger.LogBroadcaster) *Server {
 	app := fiber.New()
 	app.Use(cors.New())
 
