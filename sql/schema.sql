@@ -249,6 +249,7 @@ CREATE TABLE IF NOT EXISTS northbound_tdengine (
     database TEXT NOT NULL,
     super_table TEXT NOT NULL,
     table_prefix TEXT,
+    auto_create_table BOOLEAN NOT NULL DEFAULT 0,
     batch_size INTEGER DEFAULT 100,
     flush_interval TEXT DEFAULT '5s',
     max_retries INTEGER DEFAULT 3,

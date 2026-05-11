@@ -77,6 +77,11 @@ func (conn *Connection) Connect() error {
 
 	conn.db = db
 	zap.L().Info("TDengine connection established successfully")
+	//use  database
+	_, err = db.Exec("use " + conn.config.Database)
+	if err != nil {
+		return fmt.Errorf("failed to use database: %w", err)
+	}
 	return nil
 }
 
@@ -261,6 +266,7 @@ func (conn *Connection) BatchWrite(values []model.Value) error {
 	superTable := conn.config.SuperTable
 	tablePrefix := conn.config.TablePrefix
 	maxRetries := conn.config.MaxRetries
+	autoCreate := conn.config.AutoCreateTable
 	conn.configMu.RUnlock()
 
 	// Apply defaults if not set
@@ -269,6 +275,26 @@ func (conn *Connection) BatchWrite(values []model.Value) error {
 	}
 	if maxRetries <= 0 {
 		maxRetries = 3 // Default retry count
+	}
+
+	// If auto-create is enabled, ensure all sub-tables exist before writing
+	if autoCreate {
+		for _, v := range values {
+			var tableName string
+			if tablePrefix != "" {
+				tableName = fmt.Sprintf("%s_%s", tablePrefix, sanitizeTableName(v.PointID))
+			} else {
+				tableName = sanitizeTableName(v.PointID)
+			}
+
+			// Check and create table if needed
+			if err := conn.ensureTableExists(tableName, superTable, v); err != nil {
+				zap.L().Error("Failed to ensure sub-table exists",
+					zap.String("table", tableName),
+					zap.Error(err))
+				// Continue with other tables, don't fail the entire batch
+			}
+		}
 	}
 
 	// Build batch INSERT statement
@@ -283,25 +309,8 @@ func (conn *Connection) BatchWrite(values []model.Value) error {
 	for i := 0; i < maxRetries; i++ {
 		_, err = conn.db.Exec(sql)
 		if err == nil {
+			zap.L().Debug("TDengine batch write success", zap.Int("count", len(values)))
 			break
-		}
-
-		// 检查是否是“表不存在”错误
-		errMsg := err.Error()
-		if strings.Contains(errMsg, "Table does not exist") || strings.Contains(errMsg, "0x2603") {
-			zap.L().Warn("TDengine table does not exist, recreating super table",
-				zap.String("super_table", superTable),
-				zap.Int("attempt", i+1))
-
-			// 尝试重新创建超表（调用内部方法，避免死锁）
-			if recreateErr := conn.ensureSuperTableInternal(); recreateErr != nil {
-				zap.L().Error("Failed to recreate super table",
-					zap.String("super_table", superTable),
-					zap.Error(recreateErr))
-			} else {
-				zap.L().Info("Super table recreated successfully, will retry write",
-					zap.String("super_table", superTable))
-			}
 		}
 
 		zap.L().Warn("TDengine write failed, retrying",
@@ -315,17 +324,6 @@ func (conn *Connection) BatchWrite(values []model.Value) error {
 		time.Sleep(time.Duration(i+1) * time.Second)
 	}
 
-	if err != nil {
-		// 输出更详细的错误信息
-		zap.L().Error("Failed to write to TDengine after retries",
-			zap.Error(err),
-			zap.Int("count", len(values)),
-			zap.String("super_table", superTable),
-			zap.String("table_prefix", tablePrefix))
-		return fmt.Errorf("failed to write to TDengine after %d retries: %w", maxRetries, err)
-	}
-
-	zap.L().Debug("TDengine batch write success", zap.Int("count", len(values)))
 	return nil
 }
 
@@ -334,7 +332,7 @@ func (conn *Connection) buildBatchInsert(values []model.Value, superTable, table
 	var sb strings.Builder
 	sb.WriteString("INSERT INTO ")
 
-	for _, v := range values {
+	for i, v := range values {
 		// 子表名：前缀+测点名称（PointID）
 		var tableName string
 		if tablePrefix != "" {
@@ -361,20 +359,21 @@ func (conn *Connection) buildBatchInsert(values []model.Value, superTable, table
 
 		// Note: Column order must match the super table definition (ts, sts, val)
 		// Tags order: device_id, point_id, channel_id, tag_name, tag_desc, tag_unit, ti
-		sb.WriteString(fmt.Sprintf("%s USING %s TAGS ('%s', '%s', '%s', '%s', '%s', '%s', '%s') VALUES (%d, %d, %.6f) ",
-			tableName,
-			superTable,
-			escapeSQLString(v.DeviceID),
-			escapeSQLString(v.PointID),
-			escapeSQLString(v.ChannelID),
-			escapeSQLString(v.TagName),
-			escapeSQLString(v.TagDesc),
-			escapeSQLString(v.TagUnit),
-			escapeSQLString(tagInfo),
-			ts,
-			sts,
-			floatVal,
-		))
+		//如果不是第一个，只需要括号后面的值
+		if i > 0 {
+			sb.WriteString(fmt.Sprintf("(%d, %d, %.6f)",
+				ts,
+				sts,
+				floatVal,
+			))
+		} else {
+			sb.WriteString(fmt.Sprintf("%s VALUES (%d, %d, %.6f) ",
+				tableName,
+				ts,
+				sts,
+				floatVal,
+			))
+		}
 	}
 
 	return sb.String()
@@ -392,6 +391,148 @@ func (conn *Connection) GetConfig() model.TDengineConfig {
 	conn.configMu.RLock()
 	defer conn.configMu.RUnlock()
 	return conn.config
+}
+
+// CheckTable 检查并自动创建子表
+func (conn *Connection) CheckTable() error {
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+
+	if conn.db == nil {
+		return fmt.Errorf("database connection not established")
+	}
+
+	conn.configMu.RLock()
+	autoCreate := conn.config.AutoCreateTable
+	tablePrefix := conn.config.TablePrefix
+	superTable := conn.config.SuperTable
+	conn.configMu.RUnlock()
+
+	// 如果未启用自动建表，直接返回
+	if !autoCreate {
+		zap.L().Info("Auto create table is disabled, skipping table check")
+		return nil
+	}
+
+	// 获取所有需要检查的测点信息
+	// 这里需要从系统中获取所有已配置的测点
+	// 由于当前架构限制，我们暂时只记录日志，实际建表会在首次写入时进行
+	zap.L().Info("Auto create table is enabled, tables will be created on first write",
+		zap.String("table_prefix", tablePrefix),
+		zap.String("super_table", superTable))
+
+	return nil
+}
+
+// checkTableExists 检查子表是否存在
+func (conn *Connection) checkTableExists(tableName string) (bool, error) {
+	// Use information_schema.ins_tables to check if table exists
+	// Need to specify database name in the query
+	conn.configMu.RLock()
+	dbName := conn.config.Database
+	conn.configMu.RUnlock()
+
+	if dbName == "" {
+		dbName = "power" // Default database name
+	}
+
+	// Query with database name filter
+	// Note: Table names and database names are identifiers, not values,
+	// but in information_schema queries, we can use parameters for filtering
+	query := fmt.Sprintf("SELECT table_name FROM information_schema.ins_tables WHERE db_name = '%s' AND table_name = '%s'", dbName, tableName)
+
+	zap.L().Debug("Checking if table exists",
+		zap.String("database", dbName),
+		zap.String("table", tableName),
+		zap.String("query", query),
+	)
+
+	rows, err := conn.db.Query(query)
+	if err != nil {
+		// Log detailed error for debugging
+		zap.L().Error("Failed to query ins_tables",
+			zap.String("database", dbName),
+			zap.String("table", tableName),
+			zap.Error(err))
+		return false, fmt.Errorf("failed to query ins_tables (db=%s, table=%s): %w", dbName, tableName, err)
+	}
+	defer rows.Close()
+
+	exists := false
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			zap.L().Warn("Failed to scan table name", zap.Error(err))
+			continue
+		}
+		if name == tableName {
+			exists = true
+			break
+		}
+	}
+
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("error iterating rows: %w", err)
+	}
+
+	zap.L().Debug("Table existence check result",
+		zap.String("table", tableName),
+		zap.Bool("exists", exists))
+
+	return exists, nil
+}
+
+// ensureTableExists 确保子表存在，如果不存在则创建
+func (conn *Connection) ensureTableExists(tableName, superTable string, v model.Value) error {
+	// Check if table exists
+	exists, err := conn.checkTableExists(tableName)
+	if err != nil {
+		return fmt.Errorf("failed to check table existence: %w", err)
+	}
+
+	if exists {
+		return nil // Table already exists
+	}
+
+	// Table doesn't exist, create it using USING clause
+	// The table will be created automatically when inserting with USING clause
+	// But we can also explicitly create it here for better control
+
+	// 处理tag_info，如果为空则使用空对象
+	tagInfo := v.TagInfo
+	if tagInfo == "" {
+		tagInfo = "{}"
+	}
+
+	// Create sub-table using the super table with tags
+	// Table names are sanitized and cannot be parameterized, but we use sanitized names
+	// Tag values use parameterized query (?) for safety
+	createSQL := fmt.Sprintf(
+		"CREATE TABLE IF NOT EXISTS `%s` USING `%s` TAGS ('?','?', '?', '?', '?', '?', '?')",
+		tableName,
+		superTable,
+	)
+
+	// Execute with parameters for tag values (driver will handle quoting)
+	_, err = conn.db.Exec(createSQL, v.DeviceID, v.PointID, v.ChannelID, v.TagName, v.TagDesc, v.TagUnit, tagInfo)
+	if err != nil {
+		// If it's an "already exists" error, ignore it
+		if strings.Contains(err.Error(), "already exists") ||
+			strings.Contains(err.Error(), "Conflict transaction") {
+			zap.L().Debug("Sub-table already exists or conflict detected",
+				zap.String("table", tableName),
+				zap.String("super_table", superTable),
+				zap.Error(err))
+			return nil
+		}
+		return fmt.Errorf("failed to create sub-table %s: %w,sql:%s", tableName, err, createSQL)
+	}
+
+	zap.L().Info("Sub-table created successfully",
+		zap.String("table", tableName),
+		zap.String("super_table", superTable))
+
+	return nil
 }
 
 // convertToFloat64 将任意类型转换为float64

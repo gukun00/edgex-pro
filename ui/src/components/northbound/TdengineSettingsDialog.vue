@@ -82,7 +82,12 @@
 
       <a-divider orientation="left">高级配置</a-divider>
 
-      <a-row>
+      <a-row :gutter="8">
+        <a-col :span="12">
+          <a-form-item label="表前缀">
+            <a-input v-model="form.table_prefix" placeholder="t_" />
+          </a-form-item>
+        </a-col>
         <a-col :span="12">
           <a-form-item label="批量大小">
             <a-input-number v-model="form.batch_size" :min="1" :max="1000" placeholder="100">
@@ -92,9 +97,20 @@
             </a-input-number>
           </a-form-item>
         </a-col>
+      </a-row>
+      
+      <a-row>
         <a-col :span="12">
           <a-form-item label="刷新间隔">
             <a-input v-model="form.flush_interval" placeholder="10s" class="mono-text" />
+          </a-form-item>
+        </a-col>
+        <a-col :span="12">
+          <a-form-item label="自动建表">
+            <a-switch v-model="form.auto_create_table" type="round">
+              <template #checked>是</template>
+              <template #unchecked>否</template>
+            </a-switch>
           </a-form-item>
         </a-col>
       </a-row>
@@ -129,6 +145,8 @@ const form = reactive({
   user: 'root',
   password: '',
   super_table: 'device_metrics',
+  table_prefix: 't_',
+  auto_create_table: true,
   device_ids: [],
   batch_size: 100,
   flush_interval: '10s'
@@ -148,6 +166,8 @@ watch(() => props.modelValue, (val) => {
       user: props.config.user || 'root',
       password: props.config.password || '',
       super_table: props.config.super_table || 'device_metrics',
+      table_prefix: props.config.table_prefix || 't_',
+      auto_create_table: props.config.auto_create_table !== false,
       device_ids: props.config.device_ids || [],
       batch_size: props.config.batch_size || 100,
       flush_interval: props.config.flush_interval || '10s'
@@ -172,6 +192,8 @@ const resetForm = () => {
   form.user = 'root'
   form.password = ''
   form.super_table = 'device_metrics'
+  form.table_prefix = 't_'
+  form.auto_create_table = true
   form.device_ids = []
   form.batch_size = 100
   form.flush_interval = '10s'

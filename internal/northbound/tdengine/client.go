@@ -169,6 +169,16 @@ func (c *Client) connectAndRun() {
 			continue
 		}
 
+		//确认表是否存在
+		if err := c.conn.CheckTable(); err != nil {
+			zap.L().Error("Failed to check super table", zap.Error(err))
+			// Close connection and retry
+			c.conn.Close()
+			c.setStatus(StatusDisconnected)
+			time.Sleep(5 * time.Second)
+			continue
+		}
+
 		zap.L().Info("TDengine super table ensured, starting flush loop")
 
 		// Start flush loop - this will block until stop is requested or connection is lost

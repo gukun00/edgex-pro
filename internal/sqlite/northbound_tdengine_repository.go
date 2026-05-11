@@ -32,41 +32,43 @@ func NewNorthboundTDengineRepository() (NorthboundTDengineRepository, error) {
 
 // tdengineRow 数据库行结构
 type tdengineRow struct {
-	ID            string
-	Name          string
-	Enable        bool
-	Host          string
-	Port          int
-	Username      string
-	Password      string
-	Database      string
-	SuperTable    string
-	TablePrefix   string
-	BatchSize     int
-	FlushInterval string
-	MaxRetries    int
-	DevicesConfig sql.NullString
-	CreateTime    string
-	UpdateTime    string
+	ID              string
+	Name            string
+	Enable          bool
+	Host            string
+	Port            int
+	Username        string
+	Password        string
+	Database        string
+	SuperTable      string
+	TablePrefix     string
+	AutoCreateTable sql.NullBool
+	BatchSize       int
+	FlushInterval   string
+	MaxRetries      int
+	DevicesConfig   sql.NullString
+	CreateTime      string
+	UpdateTime      string
 }
 
 // toModel 转换为模型
 func (r *tdengineRow) toModel() model.TDengineConfig {
 	config := model.TDengineConfig{
-		ID:            r.ID,
-		Name:          r.Name,
-		Enable:        r.Enable,
-		Host:          r.Host,
-		Port:          r.Port,
-		Username:      r.Username,
-		Password:      r.Password,
-		Database:      r.Database,
-		SuperTable:    r.SuperTable,
-		TablePrefix:   r.TablePrefix,
-		BatchSize:     r.BatchSize,
-		FlushInterval: r.FlushInterval,
-		MaxRetries:    r.MaxRetries,
-		DeviceIds:     make(map[string]bool),
+		ID:              r.ID,
+		Name:            r.Name,
+		Enable:          r.Enable,
+		Host:            r.Host,
+		Port:            r.Port,
+		Username:        r.Username,
+		Password:        r.Password,
+		Database:        r.Database,
+		SuperTable:      r.SuperTable,
+		TablePrefix:     r.TablePrefix,
+		AutoCreateTable: r.AutoCreateTable.Bool, // 如果为 NULL，默认为 false
+		BatchSize:       r.BatchSize,
+		FlushInterval:   r.FlushInterval,
+		MaxRetries:      r.MaxRetries,
+		DeviceIds:       make(map[string]bool),
 	}
 
 	// 解析设备配置 JSON
@@ -80,21 +82,22 @@ func (r *tdengineRow) toModel() model.TDengineConfig {
 // modelToRow 模型转换为数据库行
 func modelToTDengineRow(config model.TDengineConfig) *tdengineRow {
 	row := &tdengineRow{
-		ID:            config.ID,
-		Name:          config.Name,
-		Enable:        config.Enable,
-		Host:          config.Host,
-		Port:          config.Port,
-		Username:      config.Username,
-		Password:      config.Password,
-		Database:      config.Database,
-		SuperTable:    config.SuperTable,
-		TablePrefix:   config.TablePrefix,
-		BatchSize:     config.BatchSize,
-		FlushInterval: config.FlushInterval,
-		MaxRetries:    config.MaxRetries,
-		CreateTime:    time.Now().Format("2006-01-02 15:04:05"),
-		UpdateTime:    time.Now().Format("2006-01-02 15:04:05"),
+		ID:              config.ID,
+		Name:            config.Name,
+		Enable:          config.Enable,
+		Host:            config.Host,
+		Port:            config.Port,
+		Username:        config.Username,
+		Password:        config.Password,
+		Database:        config.Database,
+		SuperTable:      config.SuperTable,
+		TablePrefix:     config.TablePrefix,
+		AutoCreateTable: sql.NullBool{Bool: config.AutoCreateTable, Valid: true},
+		BatchSize:       config.BatchSize,
+		FlushInterval:   config.FlushInterval,
+		MaxRetries:      config.MaxRetries,
+		CreateTime:      time.Now().Format("2006-01-02 15:04:05"),
+		UpdateTime:      time.Now().Format("2006-01-02 15:04:05"),
 	}
 
 	// 序列化设备配置 JSON
@@ -108,7 +111,7 @@ func modelToTDengineRow(config model.TDengineConfig) *tdengineRow {
 
 func (r *northboundTDengineRepository) GetAll(ctx context.Context) ([]model.TDengineConfig, error) {
 	query := `SELECT id, name, enable, host, port, username, password, database, 
-		super_table, table_prefix, batch_size, flush_interval, max_retries, 
+		super_table, table_prefix, auto_create_table, batch_size, flush_interval, max_retries, 
 		devices_config, create_time, update_time 
 		FROM northbound_tdengine ORDER BY id`
 
@@ -124,7 +127,7 @@ func (r *northboundTDengineRepository) GetAll(ctx context.Context) ([]model.TDen
 		if err := rows.Scan(
 			&row.ID, &row.Name, &row.Enable, &row.Host, &row.Port,
 			&row.Username, &row.Password, &row.Database,
-			&row.SuperTable, &row.TablePrefix, &row.BatchSize,
+			&row.SuperTable, &row.TablePrefix, &row.AutoCreateTable, &row.BatchSize,
 			&row.FlushInterval, &row.MaxRetries, &row.DevicesConfig,
 			&row.CreateTime, &row.UpdateTime,
 		); err != nil {
@@ -142,7 +145,7 @@ func (r *northboundTDengineRepository) GetAll(ctx context.Context) ([]model.TDen
 
 func (r *northboundTDengineRepository) GetByID(ctx context.Context, id string) (*model.TDengineConfig, error) {
 	query := `SELECT id, name, enable, host, port, username, password, database, 
-		super_table, table_prefix, batch_size, flush_interval, max_retries, 
+		super_table, table_prefix, auto_create_table, batch_size, flush_interval, max_retries, 
 		devices_config, create_time, update_time 
 		FROM northbound_tdengine WHERE id = ?`
 
@@ -150,7 +153,7 @@ func (r *northboundTDengineRepository) GetByID(ctx context.Context, id string) (
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&row.ID, &row.Name, &row.Enable, &row.Host, &row.Port,
 		&row.Username, &row.Password, &row.Database,
-		&row.SuperTable, &row.TablePrefix, &row.BatchSize,
+		&row.SuperTable, &row.TablePrefix, &row.AutoCreateTable, &row.BatchSize,
 		&row.FlushInterval, &row.MaxRetries, &row.DevicesConfig,
 		&row.CreateTime, &row.UpdateTime,
 	)
@@ -171,14 +174,14 @@ func (r *northboundTDengineRepository) Create(ctx context.Context, config model.
 
 	query := `INSERT INTO northbound_tdengine (
 		id, name, enable, host, port, username, password, database,
-		super_table, table_prefix, batch_size, flush_interval, max_retries,
+		super_table, table_prefix, auto_create_table, batch_size, flush_interval, max_retries,
 		devices_config, create_time, update_time
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 	_, err := r.db.ExecContext(ctx, query,
 		row.ID, row.Name, row.Enable, row.Host, row.Port,
 		row.Username, row.Password, row.Database,
-		row.SuperTable, row.TablePrefix, row.BatchSize,
+		row.SuperTable, row.TablePrefix, row.AutoCreateTable, row.BatchSize,
 		row.FlushInterval, row.MaxRetries, row.DevicesConfig,
 		row.CreateTime, row.UpdateTime,
 	)
@@ -196,14 +199,14 @@ func (r *northboundTDengineRepository) Update(ctx context.Context, config model.
 
 	query := `UPDATE northbound_tdengine SET 
 		name=?, enable=?, host=?, port=?, username=?, password=?, database=?,
-		super_table=?, table_prefix=?, batch_size=?, flush_interval=?, max_retries=?,
+		super_table=?, table_prefix=?, auto_create_table=?, batch_size=?, flush_interval=?, max_retries=?,
 		devices_config=?, update_time=?
 		WHERE id=?`
 
 	result, err := r.db.ExecContext(ctx, query,
 		row.Name, row.Enable, row.Host, row.Port, row.Username,
 		row.Password, row.Database, row.SuperTable, row.TablePrefix,
-		row.BatchSize, row.FlushInterval, row.MaxRetries,
+		row.AutoCreateTable, row.BatchSize, row.FlushInterval, row.MaxRetries,
 		row.DevicesConfig, row.UpdateTime, row.ID,
 	)
 

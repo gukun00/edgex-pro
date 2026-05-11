@@ -434,20 +434,21 @@ type SparkplugBConfig struct {
 }
 
 type TDengineConfig struct {
-	ID            string       `json:"id" yaml:"id"`
-	Name          string       `json:"name" yaml:"name"`
-	Enable        bool         `json:"enable" yaml:"enable"`
-	Host          string       `json:"host" yaml:"host"`     // TDengine host
-	Port          int          `json:"port" yaml:"port"`     // Port (default 6041)
-	Username      string       `json:"user" yaml:"username"` // JSON field is "user" for frontend compatibility
-	Password      string       `json:"password" yaml:"password"`
-	Database      string       `json:"database" yaml:"database"`             // Database name
-	SuperTable    string       `json:"super_table" yaml:"super_table"`       // JSON field is "stable_name" for frontend compatibility
-	TablePrefix   string       `json:"table_prefix" yaml:"table_prefix"`     // Sub-table prefix
-	BatchSize     int          `json:"batch_size" yaml:"batch_size"`         // Batch size (default 100)
-	FlushInterval string       `json:"flush_interval" yaml:"flush_interval"` // Flush interval (default "5s")
-	MaxRetries    int          `json:"max_retries" yaml:"max_retries"`       // Max retry count
-	DeviceIds     DeviceIdList `json:"device_ids" yaml:"device_ids"`         // Support both array and map formats
+	ID              string       `json:"id" yaml:"id"`
+	Name            string       `json:"name" yaml:"name"`
+	Enable          bool         `json:"enable" yaml:"enable"`
+	Host            string       `json:"host" yaml:"host"`     // TDengine host
+	Port            int          `json:"port" yaml:"port"`     // Port (default 6041)
+	Username        string       `json:"user" yaml:"username"` // JSON field is "user" for frontend compatibility
+	Password        string       `json:"password" yaml:"password"`
+	Database        string       `json:"database" yaml:"database"`         // Database name
+	SuperTable      string       `json:"super_table" yaml:"super_table"`   // JSON field is "stable_name" for frontend compatibility
+	TablePrefix     string       `json:"table_prefix" yaml:"table_prefix"` // Sub-table prefix
+	AutoCreateTable bool         `json:"auto_create_table" yaml:"auto_create_table"`
+	BatchSize       int          `json:"batch_size" yaml:"batch_size"`         // Batch size (default 100)
+	FlushInterval   string       `json:"flush_interval" yaml:"flush_interval"` // Flush interval (default "5s")
+	MaxRetries      int          `json:"max_retries" yaml:"max_retries"`       // Max retry count
+	DeviceIds       DeviceIdList `json:"device_ids" yaml:"device_ids"`         // Support both array and map formats
 }
 
 // DeviceIdList supports both array ["dev1", "dev2"] and map {"dev1": true, "dev2": false} formats
@@ -561,18 +562,18 @@ type FailedAction struct {
 
 // ChannelStatus represents the runtime status of a channel
 type ChannelStatus struct {
-	ID              string           `json:"id"`
-	Name            string           `json:"name"`
-	Protocol        string           `json:"protocol"`
-	Status          string           `json:"status"`
-	Enable          bool             `json:"enable"`
-	DeviceCount     int              `json:"device_count"`
-	OnlineCount     int              `json:"online_count"`
-	OfflineCount    int              `json:"offline_count"`
-	QualityScore    int              `json:"qualityScore"`      // 质量评分
-	SuccessRate     float64          `json:"successRate"`       // 成功率
-	LastCollectTime string           `json:"last_collect_time"` // 最后采集时间
-	Metrics         *ChannelMetrics  `json:"metrics,omitempty"` // 详细指标
+	ID              string          `json:"id"`
+	Name            string          `json:"name"`
+	Protocol        string          `json:"protocol"`
+	Status          string          `json:"status"`
+	Enable          bool            `json:"enable"`
+	DeviceCount     int             `json:"device_count"`
+	OnlineCount     int             `json:"online_count"`
+	OfflineCount    int             `json:"offline_count"`
+	QualityScore    int             `json:"qualityScore"`      // 质量评分
+	SuccessRate     float64         `json:"successRate"`       // 成功率
+	LastCollectTime string          `json:"last_collect_time"` // 最后采集时间
+	Metrics         *ChannelMetrics `json:"metrics,omitempty"` // 详细指标
 }
 
 // SouthboundManager interface defines methods required by Northbound components
@@ -604,7 +605,7 @@ type SouthboundManager interface {
 	GetAllPoints() map[string]any
 	// 驱动和状态管理
 	GetDriver(channelID string) interface{} // 返回驱动实例
-	GetStateManager() interface{}          // 返回状态管理器
+	GetStateManager() interface{}           // 返回状态管理器
 }
 
 // ProtocolConfig 协议配置
