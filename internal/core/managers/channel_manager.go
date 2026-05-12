@@ -20,6 +20,51 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// ==================== 通道重试配置常量 ====================
+const (
+	// ChannelRetryInitialInterval 通道重试初始间隔
+	ChannelRetryInitialInterval = 5 * time.Second
+
+	// ChannelRetryMaxInterval 通道重试最大间隔
+	ChannelRetryMaxInterval = 5 * time.Minute
+
+	// ChannelRetryCheckInterval 通道重试检查周期
+	ChannelRetryCheckInterval = 5 * time.Second
+)
+
+// ==================== 数据库操作超时配置 ====================
+const (
+	// DBOperationTimeout 数据库操作默认超时时间
+	DBOperationTimeout = 5 * time.Second
+
+	// DBBatchOperationTimeout 数据库批量操作超时时间
+	DBBatchOperationTimeout = 10 * time.Second
+)
+
+// ==================== 驱动操作超时配置 ====================
+const (
+	// DriverConnectTimeout 驱动连接默认超时时间
+	DriverConnectTimeout = 5 * time.Second
+
+	// DriverReadTimeout 驱动读取默认超时时间
+	DriverReadTimeout = 5 * time.Second
+
+	// DriverWriteTimeout 驱动写入默认超时时间
+	DriverWriteTimeout = 5 * time.Second
+
+	// DriverScanTimeout 驱动扫描默认超时时间
+	DriverScanTimeout = 30 * time.Second
+
+	// DriverObjectScanTimeout 驱动对象扫描超时时间（较长）
+	DriverObjectScanTimeout = 60 * time.Second
+)
+
+// ==================== 设备离线快速检测配置 ====================
+const (
+	// OfflineDeviceQuickTimeout 离线设备快速检测超时时间
+	OfflineDeviceQuickTimeout = 200 * time.Millisecond
+)
+
 type ChannelStatus struct {
 	ID              string                `json:"id"`
 	Name            string                `json:"name"`
@@ -35,11 +80,21 @@ type ChannelStatus struct {
 	Metrics         *model.ChannelMetrics `json:"metrics,omitempty"` // 详细指标
 }
 
+// ChannelRuntime 通道运行时状态，用于跟踪连接和重试信息
+type ChannelRuntime struct {
+	Connected     bool          `json:"connected"`       // 是否已连接
+	FailCount     int           `json:"fail_count"`      // 连续失败次数
+	LastFailTime  time.Time     `json:"last_fail_time"`  // 最后失败时间
+	NextRetryTime time.Time     `json:"next_retry_time"` // 下次重试时间
+	RetryInterval time.Duration `json:"retry_interval"`  // 重试间隔（指数退避）
+}
+
 // ChannelManager 管理所有采集通道及其下的设备
 type ChannelManager struct {
-	channels             map[string]*model.Channel // channel.id -> channel
-	drivers              map[string]drv.Driver     // channel.id -> driver
-	driverMus            map[string]*sync.Mutex    // channel.id -> mutex for driver access
+	channels             map[string]*model.Channel  // channel.id -> channel
+	drivers              map[string]drv.Driver      // channel.id -> driver
+	driverMus            map[string]*sync.Mutex     // channel.id -> mutex for driver access
+	channelRuntime       map[string]*ChannelRuntime // channel.id -> runtime state
 	pipeline             *pipeline.DataPipeline
 	stateManager         *CommunicationManageTemplate
 	deviceAdapterManager *scheduler.DeviceAdapterManager
@@ -64,11 +119,11 @@ func NewChannelManager(pipeline *pipeline.DataPipeline) *ChannelManager {
 	if err != nil {
 		log.Printf("警告: 初始化 SQLite 服务失败: %v，将使用内存存储", err)
 	}
-
 	cm := &ChannelManager{
 		channels:             make(map[string]*model.Channel),
 		drivers:              make(map[string]drv.Driver),
 		driverMus:            make(map[string]*sync.Mutex),
+		channelRuntime:       make(map[string]*ChannelRuntime),
 		pipeline:             pipeline,
 		stateManager:         NewCommunicationManageTemplate(),
 		deviceAdapterManager: deviceAdapterManager,
@@ -90,6 +145,9 @@ func NewChannelManager(pipeline *pipeline.DataPipeline) *ChannelManager {
 		}
 	}
 
+	// Start the channel retry loop
+	go cm.channelRetryLoop()
+
 	return cm
 }
 
@@ -97,6 +155,117 @@ func (cm *ChannelManager) SetStatusHandler(h func(deviceID string, status int)) 
 	cm.mu.Lock()
 	defer cm.mu.Unlock()
 	cm.statusHandler = h
+}
+
+// onChannelConnectSuccess 处理通道连接成功
+//
+// 功能说明:
+//   - 重置通道的失败计数和重试间隔
+//   - 标记通道为已连接状态
+//   - 清除下次重试时间
+//
+// 参数:
+//   - channelID: 通道ID
+//
+// 调用时机:
+//   - 驱动 Connect() 方法成功返回时
+//   - 自动重连成功后
+//
+// 副作用:
+//   - 更新 channelRuntime 中的 Connected、FailCount、RetryInterval、NextRetryTime 字段
+//   - 记录 INFO 级别日志
+func (cm *ChannelManager) onChannelConnectSuccess(channelID string) {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+
+	rt := cm.channelRuntime[channelID]
+	if rt == nil {
+		// 初始化运行时状态
+		rt = &ChannelRuntime{
+			Connected:     true,
+			FailCount:     0,
+			RetryInterval: ChannelRetryInitialInterval,
+		}
+		cm.channelRuntime[channelID] = rt
+	} else {
+		rt.Connected = true
+		rt.FailCount = 0
+		rt.RetryInterval = ChannelRetryInitialInterval // 重置重试间隔
+		rt.NextRetryTime = time.Time{}                 // 清除下次重试时间
+	}
+
+	zap.L().Info("Channel connected successfully", zap.String("channel_id", channelID))
+}
+
+// onChannelConnectFail 处理通道连接失败，实施指数退避策略
+//
+// 功能说明:
+//   - 记录通道连接失败事件
+//   - 增加失败计数
+//   - 计算下次重试时间（基于指数退避算法）
+//   - 更新重试间隔（翻倍增长，不超过最大值）
+//
+// 参数:
+//   - channelID: 通道ID
+//   - err: 连接失败的错误信息
+//
+// 退避算法:
+//   - 初始间隔: ChannelRetryInitialInterval (5秒)
+//   - 退避策略: 每次失败后间隔翻倍 (5s → 10s → 20s → 40s → ...)
+//   - 最大间隔: ChannelRetryMaxInterval (5分钟)
+//   - 计算公式: nextInterval = min(currentInterval * 2, maxInterval)
+//
+// 调用时机:
+//   - 驱动 Connect() 方法返回错误时
+//   - 自动重连尝试失败时
+//
+// 副作用:
+//   - 更新 channelRuntime 中的 Connected、FailCount、LastFailTime、RetryInterval、NextRetryTime 字段
+//   - 记录 WARN 级别日志，包含失败次数和下次重试时间
+//
+// 设计原则:
+//   - 避免频繁重试造成资源浪费和网络拥塞
+//   - 给予系统足够时间从临时故障中恢复
+//   - 通过指数退避平衡响应速度和系统稳定性
+func (cm *ChannelManager) onChannelConnectFail(channelID string, err error) {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+
+	rt := cm.channelRuntime[channelID]
+	if rt == nil {
+		// 初始化运行时状态
+		rt = &ChannelRuntime{
+			Connected:     false,
+			FailCount:     1,
+			LastFailTime:  time.Now(),
+			RetryInterval: ChannelRetryInitialInterval,
+		}
+		cm.channelRuntime[channelID] = rt
+	} else {
+		rt.Connected = false
+		rt.FailCount++
+		rt.LastFailTime = time.Now()
+
+		// 指数退避：初始间隔，每次翻倍，最大间隔
+		if rt.RetryInterval == 0 {
+			rt.RetryInterval = ChannelRetryInitialInterval
+		} else {
+			// 计算下次重试时间,重试间隔翻倍，超过最大值则取最大值
+			rt.RetryInterval = rt.RetryInterval * 2
+			if rt.RetryInterval > ChannelRetryMaxInterval {
+				rt.RetryInterval = ChannelRetryMaxInterval
+			}
+		}
+	}
+
+	rt.NextRetryTime = time.Now().Add(rt.RetryInterval)
+
+	zap.L().Warn("Channel connect failed, scheduling retry",
+		zap.String("channel_id", channelID),
+		zap.Int("fail_count", rt.FailCount),
+		zap.Duration("retry_in", rt.RetryInterval),
+		zap.Error(err),
+	)
 }
 
 // parseTime 解析时间字符串
@@ -347,6 +516,7 @@ func (cm *ChannelManager) RemoveChannel(channelID string) error {
 	delete(cm.channels, channelID)
 	delete(cm.drivers, channelID)
 	delete(cm.driverMus, channelID)
+	delete(cm.channelRuntime, channelID) // 清理通道运行时状态
 
 	zap.L().Info("Channel removed", zap.String("channel_id", channelID))
 	return nil
@@ -443,8 +613,10 @@ func (cm *ChannelManager) StartChannel(channelID string) error {
 	err := d.Connect(cm.ctx)
 	if err != nil {
 		zap.L().Error("Failed to connect driver for channel", zap.String("channel", ch.Name), zap.Error(err))
+		cm.onChannelConnectFail(ch.ID, err)
 		return err
 	}
+	cm.onChannelConnectSuccess(ch.ID)
 	zap.L().Info("Driver connected for channel", zap.String("channel", ch.Name))
 
 	// 第三阶段：为该通道下的每个设备启动采集循环
@@ -529,6 +701,13 @@ func (cm *ChannelManager) StopChannel(channelID string) {
 
 	// 断开驱动连接
 	d.Disconnect()
+
+	// 更新通道运行时状态
+	cm.mu.Lock()
+	if rt, exists := cm.channelRuntime[channelID]; exists {
+		rt.Connected = false
+	}
+	cm.mu.Unlock()
 }
 
 // stopChannelInternal 内部停止方法（调用者必须持有锁）
@@ -944,7 +1123,7 @@ func (cm *ChannelManager) GetDevicePointsWithData(channelID, deviceID string) ([
 
 	//如果缓存未命中或设备无点位配置，从数据库加载并初始化驱动
 	//if !ok || !okDrv {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), DBOperationTimeout)
 	defer cancel()
 
 	var err error
@@ -1029,9 +1208,9 @@ func (cm *ChannelManager) GetDevicePointsWithData(channelID, deviceID string) ([
 	}
 
 	// 第四阶段：根据设备在线状态动态调整读取超时时间
-	timeout := 5 * time.Second
+	timeout := DriverReadTimeout
 	if node != nil && node.Runtime.State != NodeStateOnline {
-		timeout = 200 * time.Millisecond
+		timeout = OfflineDeviceQuickTimeout
 	}
 
 	readCtx, readCancel := context.WithTimeout(context.Background(), timeout)
@@ -1323,7 +1502,7 @@ func (cm *ChannelManager) WritePoint(channelID, deviceID, pointID string, value 
 	config["_internal_device_id"] = dev.ID
 	d.SetDeviceConfig(config)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), DriverWriteTimeout)
 	defer cancel()
 
 	return d.WritePoint(ctx, targetPoint, value)
@@ -1387,7 +1566,7 @@ func (cm *ChannelManager) ReadPoint(channelID, deviceID, pointID string) (model.
 	config["_internal_device_id"] = dev.ID
 	d.SetDeviceConfig(config)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), DriverWriteTimeout)
 	defer cancel()
 
 	results, err := d.ReadPoints(ctx, []model.Point{targetPoint})
@@ -1475,7 +1654,7 @@ func (cm *ChannelManager) ScanChannel(channelID string, params map[string]any) (
 		defer mu.Unlock()
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), DriverScanTimeout)
 	defer cancel()
 
 	return scanner.Scan(ctx, params)
@@ -1542,7 +1721,7 @@ func (cm *ChannelManager) ScanDevice(channelID, deviceID string, params map[stri
 		defer mu.Unlock()
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second) // Increased timeout for object scan
+	ctx, cancel := context.WithTimeout(context.Background(), DriverObjectScanTimeout) // 对象扫描需要更长的超时时间
 	defer cancel()
 
 	return scanner.ScanObjects(ctx, params)
@@ -1759,7 +1938,7 @@ func (cm *ChannelManager) AddPoint(channelID, deviceID string, point *model.Poin
 	if !ok {
 		// 如果内存中没有，尝试从数据库加载
 		if cm.channelService != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), DriverWriteTimeout)
 			defer cancel()
 			dbChannel, dbDevice, dbPoints, err := cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
 			if err != nil {
@@ -1820,7 +1999,7 @@ func (cm *ChannelManager) AddPoint(channelID, deviceID string, point *model.Poin
 
 	// 更新 SQLite 数据库
 	if cm.channelService != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), DBOperationTimeout)
 		defer cancel()
 		if err := cm.channelService.CreatePoint(ctx, *point, deviceID, channelID); err != nil {
 			zap.L().Warn("Failed to create point in database", zap.String("point_id", point.ID), zap.Error(err))
@@ -1854,7 +2033,7 @@ func (cm *ChannelManager) AddPoints(channelID, deviceID string, points []model.P
 	if !ok {
 		// 如果内存中没有，尝试从数据库加载
 		if cm.channelService != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), DriverWriteTimeout)
 			defer cancel()
 			dbChannel, dbDevice, dbPoints, err := cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
 			if err != nil {
@@ -1918,7 +2097,7 @@ func (cm *ChannelManager) AddPoints(channelID, deviceID string, points []model.P
 
 	// 批量更新 SQLite 数据库
 	if cm.channelService != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), DBBatchOperationTimeout)
 		defer cancel()
 		for _, point := range points {
 			if err := cm.channelService.CreatePoint(ctx, point, deviceID, channelID); err != nil {
@@ -1945,7 +2124,7 @@ func (cm *ChannelManager) UpdatePoint(channelID, deviceID, pointID string, point
 	if !ok {
 		// 如果内存中没有，尝试从数据库加载
 		if cm.channelService != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), DriverWriteTimeout)
 			defer cancel()
 			dbChannel, dbDevice, dbPoints, err := cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
 			if err != nil {
@@ -2005,7 +2184,7 @@ func (cm *ChannelManager) UpdatePoint(channelID, deviceID, pointID string, point
 
 	// 更新 SQLite 数据库
 	if cm.channelService != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), DriverWriteTimeout)
 		defer cancel()
 		if err := cm.channelService.UpdatePoint(ctx, *point, deviceID, channelID); err != nil {
 			zap.L().Warn("Failed to update point in database", zap.String("point_id", point.ID), zap.Error(err))
@@ -2027,7 +2206,7 @@ func (cm *ChannelManager) RemovePoint(channelID, deviceID, pointID string) error
 	if !ok {
 		// 如果内存中没有，尝试从数据库加载
 		if cm.channelService != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), DriverWriteTimeout)
 			defer cancel()
 			dbChannel, dbDevice, dbPoints, err := cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
 			if err != nil {
@@ -2082,7 +2261,7 @@ func (cm *ChannelManager) RemovePoint(channelID, deviceID, pointID string) error
 
 	// 更新 SQLite 数据库
 	if cm.channelService != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), DriverWriteTimeout)
 		defer cancel()
 		if err := cm.channelService.DeletePoint(ctx, pointID, deviceID); err != nil {
 			zap.L().Warn("Failed to delete point from database", zap.String("point_id", pointID), zap.Error(err))
@@ -2104,7 +2283,7 @@ func (cm *ChannelManager) RemovePoints(channelID, deviceID string, pointIDs []st
 	if !ok {
 		// 如果内存中没有，尝试从数据库加载
 		if cm.channelService != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), DriverWriteTimeout)
 			defer cancel()
 			dbChannel, dbDevice, dbPoints, err := cm.channelService.GetChannelDeviceWithPoints(ctx, channelID, deviceID)
 			if err != nil {
@@ -2167,7 +2346,7 @@ func (cm *ChannelManager) RemovePoints(channelID, deviceID string, pointIDs []st
 
 	// 更新 SQLite 数据库
 	if cm.channelService != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), DriverWriteTimeout)
 		defer cancel()
 		if err := cm.channelService.DeletePointsBatch(ctx, pointIDs, deviceID); err != nil {
 			zap.L().Warn("Failed to delete points from database", zap.Int("count", len(pointIDs)), zap.Error(err))
@@ -2558,5 +2737,237 @@ func convertToManagerCollectContext(ctx *scheduler.CollectContext) *CollectConte
 		SuccessCmd: ctx.SuccessCmd,
 		FailCmd:    ctx.FailCmd,
 		PanicOccur: ctx.PanicOccur,
+	}
+}
+
+// channelRetryLoop 定期重试失败的通道连接
+//
+// 功能说明:
+//   - 后台协程，定期检查所有未连接的通道
+//   - 对到达重试时间的通道自动发起重连尝试
+//   - 在系统关闭时优雅退出
+//
+// 工作流程:
+//  1. 每 ChannelRetryCheckInterval (5秒) 检查一次所有通道，如果失败，重试时间翻倍（5s → 10s → 20s → 40s → ... → 5min）
+//  2. 筛选出未连接且到达重试时间的通道
+//  3. 验证通道是否启用
+//  4. 在独立 goroutine 中并发执行重连操作
+//  5. 根据重连结果更新通道状态
+//
+// 并发特性:
+//   - 多个通道的重连操作并发执行，互不阻塞
+//   - 使用 context 控制生命周期，支持优雅关闭
+//   - 重连操作在独立 goroutine 中执行，避免阻塞检查循环
+//
+// 调用时机:
+//   - NewChannelManager() 创建管理器时自动启动
+//   - 作为后台服务持续运行直到系统关闭
+//
+// 注意事项:
+//   - 该协程由 context 控制生命周期
+//   - 系统关闭时会自动停止（通过 cm.ctx.Done()）
+//   - 不会重试已禁用的通道
+func (cm *ChannelManager) channelRetryLoop() {
+	ticker := time.NewTicker(ChannelRetryCheckInterval) // 每固定间隔检查一次
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-cm.ctx.Done():
+			zap.L().Info("Channel retry loop stopped")
+			return
+		case <-ticker.C:
+			cm.checkAndRetryFailedChannels()
+		}
+	}
+}
+
+// checkAndRetryFailedChannels 检查并重试失败的通道
+//
+// 功能说明:
+//   - 遍历所有未连接的通道
+//   - 筛选出到达重试时间的通道
+//   - 并发执行重连操作
+//
+// 工作流程:
+//  1. 获取当前时间，用于判断是否到达重试时间
+//  2. 遍历 channelRuntime map，筛选符合条件的通道：
+//     - 未连接状态 (Connected == false)
+//     - 已到达重试时间 (now >= NextRetryTime)
+//     - 通道已启用 (Enable == true)
+//     - 通道和驱动存在
+//  3. 对每个符合条件的通道，在独立 goroutine 中执行重连
+//  4. 根据重连结果调用 onChannelConnectSuccess 或 onChannelConnectFail
+//  5. 重连成功后，自动重启该通道下的所有设备采集
+//
+// 并发安全:
+//   - 使用读锁保护 channelRuntime、channels、drivers 的访问
+//   - 重连操作在独立 goroutine 中执行，避免阻塞
+//   - 状态更新通过 onChannelConnectSuccess/Fail 方法保证原子性
+//
+// 调用时机:
+//   - 由 channelRetryLoop() 定期调用（每 ChannelRetryCheckInterval）
+//
+// 注意事项:
+//   - 不重试已连接的通道
+//   - 不重试未到达重试时间的通道
+//   - 不重试已禁用的通道
+//   - 清理不存在的通道运行时状态
+func (cm *ChannelManager) checkAndRetryFailedChannels() {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
+	now := time.Now()
+
+	for channelID, rt := range cm.channelRuntime {
+		// 跳过已连接的通道
+		if rt.Connected {
+			continue
+		}
+
+		// 检查是否到达重试时间
+		if now.Before(rt.NextRetryTime) {
+			continue
+		}
+
+		// 获取通道和驱动
+		ch, chOk := cm.channels[channelID]
+		d, dOk := cm.drivers[channelID]
+
+		if !chOk || !dOk {
+			// 通道或驱动不存在，清理运行时状态
+			delete(cm.channelRuntime, channelID)
+			continue
+		}
+
+		// 检查通道是否启用
+		if !ch.Enable {
+			continue
+		}
+
+		zap.L().Info("Attempting to reconnect channel",
+			zap.String("channel_id", channelID),
+			zap.String("channel_name", ch.Name),
+			zap.Int("fail_count", rt.FailCount))
+
+		// 在单独的 goroutine 中尝试重连，避免阻塞检查循环
+		go func(chID string, chName string, driver drv.Driver) {
+			err := driver.Connect(cm.ctx)
+			if err != nil {
+				cm.onChannelConnectFail(chID, err)
+				zap.L().Warn("Channel reconnection failed",
+					zap.String("channel_id", chID),
+					zap.String("channel_name", chName),
+					zap.Error(err))
+			} else {
+				cm.onChannelConnectSuccess(chID)
+				zap.L().Info("Channel reconnected successfully",
+					zap.String("channel_id", chID),
+					zap.String("channel_name", chName))
+
+				// 重连成功后，重新启动设备采集
+				cm.restartDevicesAfterReconnect(chID)
+			}
+		}(channelID, ch.Name, d)
+	}
+}
+
+// restartDevicesAfterReconnect 在通道重连后重启设备采集
+//
+// 功能说明:
+//   - 通道重连成功后，自动恢复该通道下所有设备的采集任务
+//   - 为每个启用的设备重新启动 DeviceLoop
+//
+// 工作流程:
+//  1. 获取通道和驱动实例
+//  2. 遍历通道下的所有设备
+//  3. 对每个符合条件的设备执行：
+//     - 检查设备是否启用 (Enable == true)
+//     - 检查设备是否配置了点位 (len(Points) > 0)
+//     - 检查设备采集间隔是否为正数 (Interval > 0)
+//     - 初始化 StopChan
+//     - 确保设备节点已注册到状态管理器
+//     - 启动 DeviceLoop 协程
+//  4. 记录设备重启日志
+//
+// 参数:
+//   - channelID: 通道ID
+//
+// 调用时机:
+//   - checkAndRetryFailedChannels() 中重连成功后调用
+//
+// 并发安全:
+//   - 使用读锁保护 channels 和 drivers 的访问
+//   - 每个设备的 DeviceLoop 在独立 goroutine 中运行
+//   - 设备副本传递给 goroutine，避免竞态条件
+//
+// 注意事项:
+//   - 跳过未启用的设备
+//   - 跳过没有配置点位的设备
+//   - 跳过采集间隔非正数的设备
+//   - 确保设备节点存在，不存在则自动注册
+func (cm *ChannelManager) restartDevicesAfterReconnect(channelID string) {
+	cm.mu.RLock()
+	ch, chOk := cm.channels[channelID]
+	d, dOk := cm.drivers[channelID]
+	cm.mu.RUnlock()
+
+	if !chOk || !dOk {
+		return
+	}
+
+	// 为该通道下的每个设备启动采集循环
+	for i := range ch.Devices {
+		dev := &ch.Devices[i]
+		if !dev.Enable {
+			continue
+		}
+
+		if len(dev.Points) == 0 {
+			zap.L().Warn("Device has no points configured, skipping", zap.String("device", dev.Name))
+			continue
+		}
+
+		// 初始化 StopChan
+		dev.StopChan = make(chan struct{})
+
+		// 复制设备以避免循环变量问题
+		devCopy := *dev
+
+		// 检查设备采集间隔是否为正数
+		if devCopy.Interval <= 0 {
+			continue
+		}
+
+		// 确保设备节点已注册
+		node := cm.stateManager.GetNode(devCopy.ID)
+		if node == nil {
+			node = cm.stateManager.RegisterNode(devCopy.ID, devCopy.Name)
+		}
+
+		// 转换节点类型
+		collectorNode := convertToSchedulerNode(node)
+
+		// 启动设备采集循环
+		go cm.deviceCollector.DeviceLoop(&devCopy, d, ch, collectorNode, &scheduler.DeviceLoopConfig{
+			Ctx:      cm.ctx,
+			StopChan: devCopy.StopChan,
+			ShouldCollectFn: func(n *scheduler.DeviceNodeTemplate) bool {
+				return cm.stateManager.ShouldCollect(convertToManagerNode(n))
+			},
+			FinalizeCollectFn: func(n *scheduler.DeviceNodeTemplate, ctx *scheduler.CollectContext) {
+				cm.stateManager.FinalizeCollect(convertToManagerNode(n), convertToManagerCollectContext(ctx))
+			},
+			PipelinePushFn: cm.pipeline.Push,
+			DriverMutexGetter: func(chID string) interface{} {
+				cm.mu.RLock()
+				defer cm.mu.RUnlock()
+				return cm.driverMus[chID]
+			},
+		})
+
+		zap.L().Info("Device restarted after channel reconnection",
+			zap.String("device", dev.Name),
+			zap.String("channel", ch.Name))
 	}
 }

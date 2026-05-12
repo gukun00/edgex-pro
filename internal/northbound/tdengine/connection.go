@@ -522,6 +522,7 @@ func (conn *Connection) ensureTableExists(tableName, superTable string, v model.
 			zap.L().Debug("Sub-table already exists or conflict detected",
 				zap.String("table", tableName),
 				zap.String("super_table", superTable),
+
 				zap.Error(err))
 			return nil
 		}
