@@ -3,6 +3,17 @@ package managers
 import (
 	"sync"
 	"time"
+
+	"go.uber.org/zap"
+)
+
+// ==================== 设备节点重试配置常量 ====================
+const (
+	// DeviceRetryInitialInterval 设备重试初始间隔（Unstable状态）
+	DeviceRetryInitialInterval = 5 * time.Second
+
+	// DeviceRetryMaxInterval 设备重试最大间隔（Quarantine状态上限）
+	DeviceRetryMaxInterval = 5 * time.Minute
 )
 
 // ==================== 设备节点模板 ====================
@@ -155,12 +166,13 @@ func (c *CommunicationManageTemplate) onCollectFail(node *DeviceNodeTemplate) {
 	switch {
 	case node.Runtime.FailCount >= 1 && node.Runtime.FailCount < 10:
 		node.Runtime.State = NodeStateUnstable
+		node.Runtime.NextRetryTime = time.Now().Add(DeviceRetryInitialInterval)
 
 	case node.Runtime.FailCount >= 10:
 		node.Runtime.State = NodeStateQuarantine
 		backoff := time.Duration(node.Runtime.FailCount) * time.Second
-		if backoff > 5*time.Minute {
-			backoff = 5 * time.Minute
+		if backoff > DeviceRetryMaxInterval {
+			backoff = DeviceRetryMaxInterval
 		}
 		node.Runtime.NextRetryTime = time.Now().Add(backoff)
 	}
@@ -168,6 +180,27 @@ func (c *CommunicationManageTemplate) onCollectFail(node *DeviceNodeTemplate) {
 	// 触发状态变更回调
 	if oldState != node.Runtime.State && c.OnStateChange != nil {
 		c.OnStateChange(node.DeviceID, oldState, node.Runtime.State)
+	}
+
+	// 记录降级/离线状态日志，提示下次重试时间
+	if oldState == NodeStateOnline && (node.Runtime.State == NodeStateUnstable || node.Runtime.State == NodeStateQuarantine) {
+		stateDesc := "Unstable"
+		if node.Runtime.State == NodeStateQuarantine {
+			stateDesc = "Quarantine"
+		}
+
+		nextRetryAt := node.Runtime.NextRetryTime.Format("2006-01-02 15:04:05")
+		retryIn := time.Until(node.Runtime.NextRetryTime)
+
+		zap.L().Warn("[Modbus] Device entered degraded state, waiting for next retry",
+			zap.String("device_id", node.DeviceID),
+			zap.String("device_name", node.Name),
+			zap.String("state", stateDesc),
+			zap.Int("fail_count", node.Runtime.FailCount),
+			zap.String("next_retry_at", nextRetryAt),
+			zap.Duration("retry_in", retryIn),
+			zap.String("hint", "System will automatically retry collection after the specified time"),
+		)
 	}
 }
 

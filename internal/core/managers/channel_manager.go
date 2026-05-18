@@ -143,6 +143,65 @@ func NewChannelManager(pipeline *pipeline.DataPipeline) *ChannelManager {
 		if handler != nil {
 			handler(deviceID, int(newState))
 		}
+
+		// 记录设备状态变更日志，特别是降级和离线状态
+		if newState == NodeStateUnstable || newState == NodeStateQuarantine {
+			// 查找设备所属的通道
+			var channelID string
+			var channelName string
+			cm.mu.RLock()
+			for chID, ch := range cm.channels {
+				for _, dev := range ch.Devices {
+					if dev.ID == deviceID {
+						channelID = chID
+						channelName = ch.Name
+						break
+					}
+				}
+				if channelID != "" {
+					break
+				}
+			}
+			cm.mu.RUnlock()
+
+			stateDesc := "Unstable"
+			if newState == NodeStateQuarantine {
+				stateDesc = "Quarantine"
+			}
+
+			logMsg := fmt.Sprintf("[Modbus] Device entered %s state", stateDesc)
+			if channelID != "" {
+				// 获取通道的重试信息
+				cm.mu.RLock()
+				rt := cm.channelRuntime[channelID]
+				cm.mu.RUnlock()
+
+				if rt != nil && !rt.Connected {
+					nextRetryAt := rt.NextRetryTime.Format("2006-01-02 15:04:05")
+					zap.L().Warn(logMsg,
+						zap.String("device_id", deviceID),
+						zap.String("channel_id", channelID),
+						zap.String("channel_name", channelName),
+						zap.String("previous_state", string(oldState)),
+						zap.String("next_retry_at", nextRetryAt),
+						zap.String("hint", "Channel will automatically retry connection based on exponential backoff policy"),
+					)
+				} else {
+					zap.L().Warn(logMsg,
+						zap.String("device_id", deviceID),
+						zap.String("channel_id", channelID),
+						zap.String("channel_name", channelName),
+						zap.String("previous_state", string(oldState)),
+						zap.String("hint", "Channel is connected, device may recover on next successful collection"),
+					)
+				}
+			} else {
+				zap.L().Warn(logMsg,
+					zap.String("device_id", deviceID),
+					zap.String("previous_state", string(oldState)),
+				)
+			}
+		}
 	}
 
 	// Start the channel retry loop
@@ -260,10 +319,15 @@ func (cm *ChannelManager) onChannelConnectFail(channelID string, err error) {
 
 	rt.NextRetryTime = time.Now().Add(rt.RetryInterval)
 
+	// 计算并格式化下次重连时间
+	nextRetryIn := rt.RetryInterval
+	nextRetryAt := rt.NextRetryTime.Format("2006-01-02 15:04:05")
+
 	zap.L().Warn("Channel connect failed, scheduling retry",
 		zap.String("channel_id", channelID),
 		zap.Int("fail_count", rt.FailCount),
-		zap.Duration("retry_in", rt.RetryInterval),
+		zap.Duration("retry_in", nextRetryIn),
+		zap.String("next_retry_at", nextRetryAt),
 		zap.Error(err),
 	)
 }

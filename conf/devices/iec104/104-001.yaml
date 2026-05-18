@@ -1,0 +1,11 @@
+config: {}
+enable: true
+id: 104-001
+interval: 1s
+name: 104协议设备001
+points: []
+storage:
+    enable: false
+    interval: 1
+    max_records: 1000
+    strategy: interval

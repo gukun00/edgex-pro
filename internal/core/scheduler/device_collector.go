@@ -188,10 +188,17 @@ func (dc *DeviceCollector) DeviceLoop(dev *model.Device, d drv.Driver, ch *model
 			case <-ticker.C:
 				time.Sleep(offset)
 				if !config.ShouldCollectFn(node) {
-					zap.L().Debug("Device skipped collection",
+					// 设备处于降级状态，记录下次重试时间
+					nextRetryAt := node.Runtime.NextRetryTime.Format("2006-01-02 15:04:05")
+					retryIn := time.Until(node.Runtime.NextRetryTime)
+					zap.L().Debug("Device collection skipped (in degraded state, waiting for retry)",
 						zap.String("device", dev.Name),
+						zap.String("device_id", dev.ID),
 						zap.Any("state", node.Runtime.State),
-						zap.Time("next_retry", node.Runtime.NextRetryTime))
+						zap.Int("fail_count", node.Runtime.FailCount),
+						zap.String("next_retry_at", nextRetryAt),
+						zap.Duration("retry_in", retryIn),
+					)
 					// 正常跳过，继续下一个周期
 					return
 				}
