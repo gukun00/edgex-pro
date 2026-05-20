@@ -1,4 +1,5 @@
 // Point configuration components by protocol
+export { default as PointConfigDialog } from './PointConfigDialog.vue'
 export { default as ModbusPointConfig } from './ModbusPointConfig.vue'
 export { default as BacnetPointConfig } from './BacnetPointConfig.vue'
 export { default as Dlt645PointConfig } from './Dlt645PointConfig.vue'

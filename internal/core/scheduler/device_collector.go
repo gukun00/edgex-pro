@@ -347,6 +347,18 @@ func (dc *DeviceCollector) CollectDevice(dev *model.Device, d drv.Driver, ch *mo
 	failCount := 0
 	now := time.Now()
 
+	// 调试日志：输出本次采集的所有点位ID
+	zap.L().Info("[DEBUG] Device collection - all point IDs",
+		zap.String("device", dev.Name),
+		zap.Int("total_points", len(dev.Points)),
+		zap.Any("point_ids", func() []string {
+			ids := make([]string, len(dev.Points))
+			for i, p := range dev.Points {
+				ids[i] = p.ID
+			}
+			return ids
+		}()))
+
 	// 构建点位配置映射，用于快速获取点位信息
 	pointMap := make(map[string]model.Point)
 	for _, p := range dev.Points {
@@ -384,8 +396,18 @@ func (dc *DeviceCollector) CollectDevice(dev *model.Device, d drv.Driver, ch *mo
 			TagUnit: point.Unit, // 测点单位
 			TagInfo: tagInfo,    // 测点额外信息（JSON格式）
 		}
-		// 推入数据管道，驱动存储与WebSocket广播
+		// 推入数据管道，驱动存储与 WebSocket 广播
+		if result.PointID == "hr101" || result.PointID == "hr_101" {
+			zap.L().Info("[DEBUG] About to push hr101 to pipeline",
+				zap.String("device_id", dev.ID),
+				zap.String("channel_id", ch.ID),
+				zap.Any("value", result.Value),
+				zap.String("quality", result.Quality))
+		}
 		config.PipelinePushFn(val)
+		if result.PointID == "hr101" || result.PointID == "hr_101" {
+			zap.L().Info("[DEBUG] Successfully pushed hr101 to pipeline")
+		}
 
 		// 统计成功/失败
 		if result.Quality == "Good" {

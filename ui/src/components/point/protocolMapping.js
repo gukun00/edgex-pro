@@ -3,12 +3,11 @@
  * Maps protocol names to their corresponding Vue components
  */
 
-import {
-  ModbusPointConfig,
-  BacnetPointConfig,
-  Dlt645PointConfig,
-  SimpleAddressConfig
-} from './index.js'
+// Import components directly to avoid circular dependency
+import ModbusPointConfig from './ModbusPointConfig.vue'
+import BacnetPointConfig from './BacnetPointConfig.vue'
+import Dlt645PointConfig from './Dlt645PointConfig.vue'
+import SimpleAddressConfig from './SimpleAddressConfig.vue'
 
 // Protocol to component mapping
 export const protocolComponentMap = {

@@ -1,7 +1,9 @@
 package server
 
 import (
+	"edge-gateway/internal/core/shadow"
 	"edge-gateway/internal/model"
+	"fmt"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -163,11 +165,32 @@ func (s *Server) getPointDebug(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "point id is required"})
 	}
 
-	mc := model.GetGlobalMetricsCollector()
-	if mc != nil {
-		pm := mc.GetPointMetrics(pointID)
-		if pm != nil && pm.LastUpdateTime.After(time.Time{}) {
-			return c.JSON(pm)
+	// Get device ID from query parameter or try to find it
+	deviceID := c.Query("deviceId")
+	if deviceID == "" {
+		return c.Status(400).JSON(fiber.Map{"error": "deviceId is required"})
+	}
+
+	// Try to get from Shadow Core first
+	sc := shadow.GetGlobalShadowCore()
+	if sc != nil {
+		shadowDeviceID := fmt.Sprintf("shadow-%s", deviceID)
+		shadowDev, err := sc.GetShadowDevice(shadowDeviceID)
+		if err == nil && shadowDev != nil {
+			if point, exists := shadowDev.Points[pointID]; exists {
+				// Convert ShadowPoint to PointMetrics for API compatibility
+				resp := model.PointMetrics{
+					PointID:        pointID,
+					LastUpdateTime: point.Timestamp,
+					Quality:        point.Quality,
+					RawValue:       point.RawValue,
+					ParsedValue:    point.Value,
+					ErrorCount:     point.ErrorCount,
+					LastError:      point.LastError,
+					LastErrorTime:  point.LastErrorTime,
+				}
+				return c.JSON(resp)
+			}
 		}
 	}
 

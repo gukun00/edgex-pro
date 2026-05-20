@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 )
@@ -61,6 +62,19 @@ func NewShadowCore(store *storage.Storage) *ShadowCore {
 	sc.recoverFromWAL()
 
 	return sc
+}
+
+// Global shadow core instance accessible across packages
+var globalShadowCore *ShadowCore
+
+// SetGlobalShadowCore sets the shared shadow core instance
+func SetGlobalShadowCore(sc *ShadowCore) {
+	globalShadowCore = sc
+}
+
+// GetGlobalShadowCore returns the shared shadow core instance
+func GetGlobalShadowCore() *ShadowCore {
+	return globalShadowCore
 }
 
 // Start starts the shadow core background tasks
@@ -501,4 +515,63 @@ func (sc *ShadowCore) DeleteShadowDevice(deviceID string) error {
 	delete(sc.realShadows, deviceID)
 
 	return nil
+}
+
+// UpdateShadowPointDebug updates debug information for a specific point in shadow device
+// This method is used by Modbus scheduler to record raw bytes, errors, and quality info
+func (sc *ShadowCore) UpdateShadowPointDebug(shadowDeviceID, pointID string, rawValue []byte, parsedValue any, quality string, lastError string) {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+
+	device, exists := sc.realShadows[shadowDeviceID]
+	if !exists {
+		// Auto-create shadow device if not exists
+		device = &model.ShadowDevice{
+			ShadowDeviceID:   shadowDeviceID,
+			PhysicalDeviceID: strings.TrimPrefix(shadowDeviceID, "shadow-"),
+			Version:          0,
+			Points:           make(map[string]model.ShadowPoint),
+		}
+		sc.realShadows[shadowDeviceID] = device
+	}
+
+	sc.versionCounter++
+	device.Version = sc.versionCounter
+	device.UpdatedAt = time.Now()
+
+	// Get existing point or create new one
+	existingPoint, exists := device.Points[pointID]
+	if !exists {
+		existingPoint = model.ShadowPoint{
+			Timestamp: time.Now(),
+		}
+	}
+
+	// Update point with debug info
+	updatedPoint := model.ShadowPoint{
+		Value:          parsedValue,
+		Quality:        quality,
+		Timestamp:      time.Now(),
+		Version:        device.Version,
+		RawValue:       append([]byte(nil), rawValue...), // Copy to avoid mutation
+		ErrorCount:     existingPoint.ErrorCount,
+		LastError:      existingPoint.LastError,
+		LastErrorTime:  existingPoint.LastErrorTime,
+	}
+
+	// Update error tracking if quality is Bad
+	if quality == "Bad" {
+		updatedPoint.ErrorCount = existingPoint.ErrorCount + 1
+		updatedPoint.LastError = lastError
+		updatedPoint.LastErrorTime = time.Now()
+	}
+
+	device.Points[pointID] = updatedPoint
+
+	// Append to WAL for persistence
+	if err := sc.appendWAL("shadow-write", device); err != nil {
+		log.Printf("[ShadowCore] WAL append failed: %v", err)
+	}
+
+	go sc.notifySubscribers(shadowDeviceID, device.Points)
 }

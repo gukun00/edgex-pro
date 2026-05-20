@@ -1,7 +1,6 @@
 package model
 
 import (
-	"fmt"
 	"sync"
 	"time"
 )
@@ -89,7 +88,7 @@ type DeviceMetrics struct {
 	Timestamp time.Time `json:"timestamp"`
 }
 
-// PointMetrics 点位级监控指标
+// PointMetrics 点位级监控指标 (用于前端调试API)
 type PointMetrics struct {
 	PointID        string    `json:"pointId"`        // 点位ID
 	LastUpdateTime time.Time `json:"lastUpdateTime"` // 最近更新时间
@@ -113,9 +112,6 @@ type MetricsCollector struct {
 
 	// 设备级指标
 	deviceMetrics map[string]*DeviceMetrics // deviceId -> metrics
-
-	// 点位级指标
-	pointMetrics map[string]*PointMetrics // pointId -> metrics
 
 	// 滑动窗口数据 (用于计算实时指标)
 	windowSize   time.Duration
@@ -145,7 +141,6 @@ func NewMetricsCollector() *MetricsCollector {
 		windowSize:     time.Minute * 5, // 5分钟滑动窗口
 		history:        make(map[string][]RequestRecord),
 		cycleHistory:   make(map[string][]CycleRecord),
-		pointMetrics:   make(map[string]*PointMetrics),
 	}
 }
 
@@ -461,53 +456,6 @@ func (mc *MetricsCollector) RecordError(channelID string, errType, code, message
 	if len(metrics.RecentErrors) > 10 {
 		metrics.RecentErrors = metrics.RecentErrors[:10]
 	}
-}
-
-// RecordPointDebug 保存点位调试信息（原始字节 + 解析后值）
-func (mc *MetricsCollector) RecordPointDebug(channelID, pointID string, raw []byte, parsed any, quality string) {
-	mc.mu.Lock()
-	defer mc.mu.Unlock()
-
-	pm := &PointMetrics{
-		PointID:        pointID,
-		LastUpdateTime: time.Now(),
-		Quality:        quality,
-		RawValue:       append([]byte(nil), raw...),
-		ParsedValue:    parsed,
-		UpdateCount:    1,
-	}
-
-	if existing, ok := mc.pointMetrics[pointID]; ok {
-		pm.UpdateCount = existing.UpdateCount + 1
-		pm.ErrorCount = existing.ErrorCount
-		pm.LastError = existing.LastError
-		pm.LastErrorTime = existing.LastErrorTime
-		
-		// Update error info if quality is Bad
-		if quality == "Bad" {
-			pm.ErrorCount = existing.ErrorCount + 1
-			pm.LastError = fmt.Sprintf("quality: %s", quality)
-			pm.LastErrorTime = pm.LastUpdateTime
-		}
-	}
-
-	mc.pointMetrics[pointID] = pm
-}
-
-// GetPointMetrics 返回点位调试信息副本
-func (mc *MetricsCollector) GetPointMetrics(pointID string) *PointMetrics {
-	mc.mu.RLock()
-	defer mc.mu.RUnlock()
-
-	if mc == nil {
-		return &PointMetrics{PointID: pointID}
-	}
-
-	if pm, ok := mc.pointMetrics[pointID]; ok {
-		copy := *pm
-		return &copy
-	}
-	return &PointMetrics{PointID: pointID}
 }
 
 // updateTrend 更新趋势数据

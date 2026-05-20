@@ -6,6 +6,7 @@ import (
 	"edge-gateway/internal/core/edge"
 	"edge-gateway/internal/core/managers"
 	"edge-gateway/internal/core/pipeline"
+	"edge-gateway/internal/core/shadow"
 	_ "edge-gateway/internal/driver/bacnet"
 	_ "edge-gateway/internal/driver/dlt645"
 	_ "edge-gateway/internal/driver/ethernetip"
@@ -76,6 +77,25 @@ func main() {
 	// Set storage for automatic persistence
 	if store != nil {
 		pl.SetStorage(store)
+	}
+
+	// Init Shadow Core and Shadow Ingress for real-time device state caching
+	var shadowIngress *shadow.ShadowIngress
+	if store != nil {
+		sc := shadow.NewShadowCore(store)
+		sc.Start()
+		defer sc.Stop()
+		zap.L().Info("ShadowCore initialized successfully")
+
+		// Create ShadowIngress with buffer size 100 and flush interval 500ms
+		shadowIngress = shadow.NewShadowIngress(sc, 100, 500*time.Millisecond)
+		shadowIngress.Start()
+		defer shadowIngress.Stop()
+		zap.L().Info("ShadowIngress initialized successfully")
+
+		// Connect ShadowIngress to Pipeline
+		pl.SetShadowIngress(shadowIngress)
+		zap.L().Info("Pipeline connected to ShadowIngress")
 	}
 
 	// Init Edge Compute Engine

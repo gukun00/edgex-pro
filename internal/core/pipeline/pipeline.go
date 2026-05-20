@@ -6,6 +6,7 @@ import (
 	"edge-gateway/internal/core/shadow"
 	"edge-gateway/internal/model"
 	"edge-gateway/internal/storage"
+	"fmt"
 	"sync"
 )
 
@@ -117,8 +118,16 @@ func (dp *DataPipeline) drainAndProcess() {
 
 // process handles a single value through the pipeline
 func (dp *DataPipeline) process(val model.Value) {
-	// Log (Optional, kept for debugging but can be noisy)
-	// fmt.Printf("[Pipeline] Received: %s = %v (Quality: %s)\n", val.PointID, val.Value, val.Quality)
+	// Debug log for hr101
+	if val.PointID == "hr101" {
+		fmt.Printf("[Pipeline DEBUG] ========== Processing hr101 ==========\n")
+		fmt.Printf("[Pipeline DEBUG] DeviceID=%s, ChannelID=%s, Value=%v, Quality=%s, TS=%v\n",
+			val.DeviceID, val.ChannelID, val.Value, val.Quality, val.TS)
+		fmt.Printf("[Pipeline DEBUG] ShadowIngress is %v\n", dp.shadowIngress != nil)
+		if dp.shadowIngress != nil {
+			fmt.Printf("[Pipeline DEBUG] ShadowIngress buffer size: %d\n", dp.shadowIngress.GetBufferSize())
+		}
+	}
 
 	dp.mu.Lock()
 	handlers := make([]func(model.Value), len(dp.handlers))
@@ -131,6 +140,36 @@ func (dp *DataPipeline) process(val model.Value) {
 		if err := shadowIngress.Ingest(val); err != nil {
 			// Log error but continue processing
 			// Shadow device is an enhancement, not critical path
+			if val.PointID == "hr101" {
+				fmt.Printf("[Pipeline DEBUG] ❌ Failed to push hr101 to ShadowIngress: %v\n", err)
+			}
+		} else {
+			if val.PointID == "hr101" {
+				fmt.Printf("[Pipeline DEBUG] ✅ Successfully pushed hr101 to ShadowIngress\n")
+			}
+		}
+	} else {
+		if val.PointID == "hr101" {
+			fmt.Printf("[Pipeline DEBUG] ❌ ShadowIngress is nil for hr101!\n")
+		}
+	}
+
+	// Save to storage (if enabled)
+	if dp.storage != nil {
+		if err := dp.storage.SaveValue(val); err != nil {
+			// Log error but continue processing
+			// Storage is important but should not block pipeline
+			if val.PointID == "hr101" {
+				fmt.Printf("[Pipeline DEBUG] Failed to save hr101 to storage: %v\n", err)
+			}
+		} else {
+			if val.PointID == "hr101" {
+				fmt.Printf("[Pipeline DEBUG] ✅ Saved hr101 to boltdb (values bucket)\n")
+			}
+		}
+	} else {
+		if val.PointID == "hr101" {
+			fmt.Printf("[Pipeline DEBUG]  Storage is nil for hr101!\n")
 		}
 	}
 

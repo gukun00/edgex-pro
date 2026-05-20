@@ -24,7 +24,7 @@
       <a-col :span="12">
         <a-form-item field="address" label="Modbus 地址">
           <a-input 
-            v-model="form.address" 
+            v-model="localAddress" 
             disabled
             :tooltip="'自动生成 (例如: 40001)'"
           />
@@ -35,108 +35,86 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, watch } from 'vue'
 
 const props = defineProps({
-  form: {
-    type: Object,
-    required: true
-  },
   registerType: {
     type: [String, Number],
-    default: ''
+    default: 3
   },
   registerIndex: {
     type: Number,
     default: 0
   },
-  registerIndexError: {
+  address: {
     type: String,
     default: ''
   }
 })
 
-const emit = defineEmits([
-  'update:registerType',
-  'update:registerIndex',
-  'update:address'
-])
+const emit = defineEmits(['update:registerType', 'update:registerIndex', 'update:address'])
 
-// Modbus 寄存器类型选项
+// Register types
 const registerTypes = [
-  { label: '线圈 (Coil)', value: 'coil' },
-  { label: '离散输入 (Discrete Input)', value: 'discrete_input' },
-  { label: '保持寄存器 (Holding Register)', value: 'holding_register' },
-  { label: '输入寄存器 (Input Register)', value: 'input_register' }
+  { label: '线圈 (Coil)', value: 0 },
+  { label: '离散输入 (Discrete Input)', value: 1 },
+  { label: '保持寄存器 (Holding Register)', value: 3 },
+  { label: '输入寄存器 (Input Register)', value: 4 }
 ]
 
-// 本地状态
-const localRegisterType = computed({
-  get: () => props.registerType,
-  set: (val) => emit('update:registerType', val)
+// Local state
+const localRegisterType = ref(props.registerType)
+const localRegisterIndex = ref(props.registerIndex)
+const localAddress = ref(props.address)
+const registerIndexError = ref('')
+
+// Watch for prop changes
+watch(() => props.registerType, (val) => {
+  localRegisterType.value = val
 })
 
-const localRegisterIndex = computed({
-  get: () => props.registerIndex,
-  set: (val) => emit('update:registerIndex', val)
+watch(() => props.registerIndex, (val) => {
+  localRegisterIndex.value = val
 })
 
-// 根据寄存器类型获取最小值
+watch(() => props.address, (val) => {
+  localAddress.value = val
+})
+
+// Get min register index based on type
 const getRegisterIndexMin = () => {
-  const type = props.registerType
-  if (type === 'coil' || type === 'discrete_input') {
-    return 0
-  }
-  return 0
+  const typeMap = { 0: 0, 1: 0, 3: 0, 4: 0 }
+  return typeMap[localRegisterType.value] || 0
 }
 
-// 根据寄存器类型获取最大值
+// Get max register index based on type
 const getRegisterIndexMax = () => {
-  const type = props.registerType
-  if (type === 'coil' || type === 'discrete_input') {
-    return 65535
-  }
-  return 65535
+  const typeMap = { 0: 65535, 1: 65535, 3: 65535, 4: 65535 }
+  return typeMap[localRegisterType.value] || 65535
 }
 
-// 处理寄存器类型变化
-const handleRegisterTypeChange = (value) => {
-  props.form.register_type = value
-  updateAddress()
-}
-
-// 处理寄存器索引变化
-const handleRegisterIndexChange = () => {
-  updateAddress()
-}
-
-// 更新 Modbus 地址
+// Update address when register type or index changes
 const updateAddress = () => {
-  const type = props.registerType
-  const index = props.registerIndex
-  
-  let prefix = ''
-  switch (type) {
-    case 'coil':
-      prefix = '0'
-      break
-    case 'discrete_input':
-      prefix = '1'
-      break
-    case 'holding_register':
-      prefix = '4'
-      break
-    case 'input_register':
-      prefix = '3'
-      break
-    default:
-      prefix = '4'
-  }
-  
-  // Modbus 地址格式：前缀 + 5位数字（从1开始）
-  const address = `${prefix}${String(index + 1).padStart(5, '0')}`
-  props.form.address = address
+  // Modbus address format: slaveId:registerType:registerIndex
+  // For now, just use the register index as the address
+  const address = String(localRegisterIndex.value)
+  localAddress.value = address
   emit('update:address', address)
+}
+
+const handleRegisterTypeChange = () => {
+  emit('update:registerType', localRegisterType.value)
+  updateAddress()
+}
+
+const handleRegisterIndexChange = () => {
+  emit('update:registerIndex', localRegisterIndex.value)
+  updateAddress()
+}
+
+// Initialize address on mount
+if (!localAddress.value) {
+  updateAddress()
 }
 </script>
 

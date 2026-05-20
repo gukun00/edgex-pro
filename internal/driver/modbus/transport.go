@@ -41,7 +41,6 @@ type MetricsRecorder interface {
 	RecordReconnect(channelID string)
 	RecordConnectionStart(channelID string)
 	RecordError(channelID string, errType, code, message string)
-	RecordPointDebug(channelID, pointID string, raw []byte, parsed any, quality string)
 	RecordCycle(channelID string, success bool)
 }
 

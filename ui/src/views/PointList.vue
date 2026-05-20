@@ -257,144 +257,16 @@
             </a-form-item>
           </a-col>
 
-          <!-- Modbus Specific -->
-          <template v-if="channelProtocol.startsWith('modbus')">
-            <a-col :span="12">
-              <a-form-item field="registerType" label="寄存器类型">
-                <a-select v-model="pointDialog.registerType" :options="registerTypes"
-                  @change="(value) => { pointDialog.form.register_type = value; updateAddress(); }"></a-select>
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item field="registerIndex" label="寄存器索引">
-                <a-input-number v-model="pointDialog.registerIndex" :min="getRegisterIndexMin()"
-                  :max="getRegisterIndexMax()" :error-message="registerIndexError" @change="
-                    validateRegisterIndex;
-                  updateAddress;
-                  " />
-              </a-form-item>
-            </a-col>
-            <!-- <a-col :span="12">
-              <a-form-item field="registerOffset" label="起始偏移量">
-                <a-input-number v-model="pointDialog.registerOffset" :min="0" :max="9999"
-                  :error-message="registerOffsetError" :tooltip="{ title: '数据读取起始偏移量 (默认: 0)', placement: 'top' }" @change="
-                    validateRegisterOffset;
-                  updateAddress;
-                  " />
-              </a-form-item>
-            </a-col> -->
-            <a-col :span="12">
-              <a-form-item field="address" label="Modbus 地址">
-                <a-input v-model="pointDialog.form.address" :tooltip="'自动生成 (例如: 40001)'"></a-input>
-              </a-form-item>
-            </a-col>
-            <!-- <a-col :span="12">
-              <a-form-item field="functionCode" label="功能码">
-                <a-input-number v-model="pointDialog.functionCode" :min="1" :max="255" disabled
-                  :tooltip="{ title: '默认: 根据寄存器类型自动确定', placement: 'top' }" />
-              </a-form-item>
-            </a-col> -->
-          </template>
+          <!-- Protocol-specific configuration using dynamic component -->
+          <a-col :span="24">
+            <PointConfigDialog
+              :protocol="channelProtocol"
+              :point-data="pointDialog.form"
+              @update:point-data="handlePointDataUpdate"
+            />
+          </a-col>
 
-          <!-- BACnet Specific -->
-          <template v-else-if="channelProtocol === 'bacnet-ip'">
-            <a-col :span="12">
-              <a-form-item field="bacnetType" label="对象类型">
-                <a-select v-model="pointDialog.bacnetType" :options="bacnetObjectTypes"
-                  @change="updateBACnetAddress"></a-select>
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item field="bacnetInstance" label="实例 ID">
-                <a-input-number v-model="pointDialog.bacnetInstance" :min="0" @change="updateBACnetAddress" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="24">
-              <a-form-item field="address" label="BACnet 地址">
-                <a-input v-model="pointDialog.form.address" readonly :tooltip="'格式: Type:Instance'"></a-input>
-              </a-form-item>
-            </a-col>
-          </template>
-
-          <!-- OPC UA Specific -->
-          <template v-else-if="channelProtocol === 'opc-ua'">
-            <a-col :span="24">
-              <a-form-item field="address" label="Node ID">
-                <a-input v-model="pointDialog.form.address" placeholder="ns=2;s=Demo.Static.Scalar.Double"
-                  :tooltip="'例如: ns=2;s=Demo...'"></a-input>
-              </a-form-item>
-            </a-col>
-          </template>
-
-          <!-- S7 Specific -->
-          <template v-else-if="channelProtocol === 's7'">
-            <a-col :span="24">
-              <a-form-item field="address" label="S7 地址">
-                <a-input v-model="pointDialog.form.address" placeholder="DB1.DBD0"
-                  :tooltip="'例如: DB1.DBD0, M0.0'"></a-input>
-              </a-form-item>
-            </a-col>
-          </template>
-
-          <!-- EtherNet/IP Specific -->
-          <template v-else-if="channelProtocol === 'ethernet-ip'">
-            <a-col :span="24">
-              <a-form-item field="address" label="Tag 名称">
-                <a-input v-model="pointDialog.form.address" placeholder="Program:Main.MyTag"
-                  :tooltip="'例如: Program:Main.MyTag'"></a-input>
-              </a-form-item>
-            </a-col>
-          </template>
-
-          <!-- Mitsubishi Specific -->
-          <template v-else-if="channelProtocol === 'mitsubishi-slmp'">
-            <a-col :span="24">
-              <a-form-item field="address" label="地址">
-                <a-input v-model="pointDialog.form.address" placeholder="D100"
-                  :tooltip="'格式: D100, M0, X0, D20.2, D100.16L'"></a-input>
-              </a-form-item>
-            </a-col>
-          </template>
-
-          <!-- Omron FINS Specific -->
-          <template v-else-if="channelProtocol === 'omron-fins'">
-            <a-col :span="24">
-              <a-form-item field="address" label="地址">
-                <a-input v-model="pointDialog.form.address" placeholder="D100"
-                  :tooltip="'格式: CIO1.2, D100, W3.4, EM10.100'"></a-input>
-              </a-form-item>
-            </a-col>
-          </template>
-
-          <!-- DL/T645 Specific -->
-          <template v-else-if="channelProtocol === 'dlt645'">
-            <a-col :span="12">
-              <a-form-item field="dlt645DeviceAddr" label="设备地址">
-                <a-input v-model="pointDialog.dlt645DeviceAddr" :tooltip="'通常与设备配置一致'"
-                  @input="updateDLT645Address"></a-input>
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item field="dlt645DataID" label="数据标识 (DI)">
-                <a-input v-model="pointDialog.dlt645DataID" placeholder="02-01-01-00" :tooltip="'格式: XX-XX-XX-XX'"
-                  @input="updateDLT645Address"></a-input>
-              </a-form-item>
-            </a-col>
-            <a-col :span="24">
-              <a-form-item field="address" label="完整地址">
-                <a-input v-model="pointDialog.form.address" readonly :tooltip="'格式: 设备地址#数据标识'"></a-input>
-              </a-form-item>
-            </a-col>
-          </template>
-
-          <!-- Fallback -->
-          <template v-else>
-            <a-col :span="24">
-              <a-form-item field="address" label="地址">
-                <a-input v-model="pointDialog.form.address"></a-input>
-              </a-form-item>
-            </a-col>
-          </template>
+          <!-- Modbus Advanced Settings (only for Modbus protocols) -->
           <template v-if="channelProtocol.startsWith('modbus')">
             <a-col :span="24">
               <a-collapse>
@@ -1006,6 +878,7 @@ import { Message } from "@arco-design/web-vue";
 import HelpDrawer from "../components/HelpDrawer.vue";
 import OpcuaScanner from "../components/OpcuaScanner.vue";
 import BACnetScanner from "../components/BACnetScanner.vue";
+import { PointConfigDialog } from "@/components/point";
 
 import {
   baseWordOrderOptions,
@@ -1976,13 +1849,18 @@ const updateAddress = () => {
 
   // Validate PDU address range
   if (address < 0 || address > 65535) {
-    registerIndexError.value = "PDU地址必须在 0 到 65535 之间";
+    registerIndexError.value = "地址超出范围 (0-65535)";
     return;
   }
 
   registerIndexError.value = "";
-  pointDialog.form.address = address.toString();
+  pointDialog.form.address = String(address);
 };
+
+// Handle point data updates from protocol components
+const handlePointDataUpdate = (updatedData) => {
+  pointDialog.form = { ...pointDialog.form, ...updatedData }
+}
 
 const updateBACnetAddress = () => {
   pointDialog.form.address = `${pointDialog.bacnetType}:${pointDialog.bacnetInstance}`;

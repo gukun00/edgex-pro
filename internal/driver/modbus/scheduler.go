@@ -2,6 +2,7 @@ package modbus
 
 import (
 	"context"
+	"edge-gateway/internal/core/shadow"
 	"edge-gateway/internal/model"
 	"fmt"
 	"log"
@@ -747,9 +748,10 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 				zap.Uint16("count", group.Count))
 			for _, point := range group.Points {
 				result[point.ID] = err
-				// Record timeout in metrics collector
-				if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
-					mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, nil, nil, "Bad")
+				// Record timeout in shadow device
+				if sc := shadow.GetGlobalShadowCore(); sc != nil && point.DeviceID != "" {
+					shadowDeviceID := fmt.Sprintf("shadow-%s", point.DeviceID)
+					sc.UpdateShadowPointDebug(shadowDeviceID, point.ID, nil, nil, "Bad", "read timeout")
 				}
 			}
 			return result, nil // Return result with errors so they are marked Bad
@@ -784,13 +786,9 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 					result[point.ID] = fmt.Errorf("read length mismatch")
 				}
 				// record debug info if transport supports metrics recorder
-				if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
-					// Include partial data if available for debugging
-					rawData := b
-					if rawData == nil {
-						rawData = []byte{}
-					}
-					mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, rawData, nil, "Bad")
+				if sc := shadow.GetGlobalShadowCore(); sc != nil && point.DeviceID != "" {
+					shadowDeviceID := fmt.Sprintf("shadow-%s", point.DeviceID)
+					sc.UpdateShadowPointDebug(shadowDeviceID, point.ID, b, nil, "Bad", perr.Error())
 				}
 				continue
 			}
@@ -803,8 +801,9 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 					zap.ByteString("rawBytes", b),
 					zap.Error(derr))
 				result[point.ID] = derr
-				if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
-					mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, append([]byte(nil), b...), nil, "Bad")
+				if sc := shadow.GetGlobalShadowCore(); sc != nil && point.DeviceID != "" {
+					shadowDeviceID := fmt.Sprintf("shadow-%s", point.DeviceID)
+					sc.UpdateShadowPointDebug(shadowDeviceID, point.ID, append([]byte(nil), b...), nil, "Bad", derr.Error())
 				}
 				continue
 			}
@@ -815,8 +814,9 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 			// 	zap.Any("value", val),
 			// 	zap.String("quality", quality))
 
-			if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
-				mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, append([]byte(nil), b...), val, quality)
+			if sc := shadow.GetGlobalShadowCore(); sc != nil && point.DeviceID != "" {
+				shadowDeviceID := fmt.Sprintf("shadow-%s", point.DeviceID)
+				sc.UpdateShadowPointDebug(shadowDeviceID, point.ID, append([]byte(nil), b...), val, quality, "")
 			}
 
 			result[point.ID] = val
@@ -864,12 +864,9 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 				zap.String("possibleCause", "device returned fewer registers than requested, or address gap"))
 			result[point.ID] = fmt.Errorf("read length mismatch")
 			// record debug info with available data
-			if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
-				availableData := bytes
-				if availableData == nil {
-					availableData = []byte{}
-				}
-				mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, availableData, nil, "Bad")
+			if sc := shadow.GetGlobalShadowCore(); sc != nil && point.DeviceID != "" {
+				shadowDeviceID := fmt.Sprintf("shadow-%s", point.DeviceID)
+				sc.UpdateShadowPointDebug(shadowDeviceID, point.ID, bytes, nil, "Bad", "byte range exceeds buffer")
 			}
 			continue
 		}
@@ -883,8 +880,9 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 				zap.ByteString("rawBytes", pointBytes),
 				zap.Error(err))
 			// record debug info if transport supports metrics recorder
-			if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
-				mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, append([]byte(nil), pointBytes...), nil, "Bad")
+			if sc := shadow.GetGlobalShadowCore(); sc != nil && point.DeviceID != "" {
+				shadowDeviceID := fmt.Sprintf("shadow-%s", point.DeviceID)
+				sc.UpdateShadowPointDebug(shadowDeviceID, point.ID, append([]byte(nil), pointBytes...), nil, "Bad", err.Error())
 			}
 			continue
 		}
@@ -897,8 +895,9 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 		// 	zap.ByteString("rawBytes", pointBytes))
 
 		// record successful decode
-		if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
-			mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, append([]byte(nil), pointBytes...), val, quality)
+		if sc := shadow.GetGlobalShadowCore(); sc != nil && point.DeviceID != "" {
+			shadowDeviceID := fmt.Sprintf("shadow-%s", point.DeviceID)
+			sc.UpdateShadowPointDebug(shadowDeviceID, point.ID, append([]byte(nil), pointBytes...), val, quality, "")
 		}
 
 		result[point.ID] = val

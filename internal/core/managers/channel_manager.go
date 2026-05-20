@@ -2056,11 +2056,6 @@ func (cm *ChannelManager) AddPoint(channelID, deviceID string, point *model.Poin
 	// Add point
 	dev.Points = append(dev.Points, *point)
 
-	// 预初始化点位指标（可选，让前端能立即看到点位）
-	if mc := model.GetGlobalMetricsCollector(); mc != nil {
-		mc.RecordPointDebug(channelID, point.ID, []byte{}, nil, "Unknown")
-	}
-
 	// 更新 SQLite 数据库
 	if cm.channelService != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), DBOperationTimeout)

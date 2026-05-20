@@ -624,6 +624,12 @@ type ShadowPoint struct {
 	Quality        string    `json:"quality"`
 	Timestamp      time.Time `json:"timestamp"`
 	Version        uint64    `json:"version"`
+	
+	// Debug fields for troubleshooting
+	RawValue       []byte    `json:"rawValue,omitempty"`       // Original register bytes
+	ErrorCount     int64     `json:"errorCount,omitempty"`     // Error count
+	LastError      string    `json:"lastError,omitempty"`      // Last error message
+	LastErrorTime  time.Time `json:"lastErrorTime,omitempty"`  // Last error timestamp
 }
 
 // ShadowDevice represents a real shadow device (physical device shadow)
