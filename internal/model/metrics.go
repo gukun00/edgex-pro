@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"sync"
 	"time"
 )
@@ -481,6 +482,13 @@ func (mc *MetricsCollector) RecordPointDebug(channelID, pointID string, raw []by
 		pm.ErrorCount = existing.ErrorCount
 		pm.LastError = existing.LastError
 		pm.LastErrorTime = existing.LastErrorTime
+		
+		// Update error info if quality is Bad
+		if quality == "Bad" {
+			pm.ErrorCount = existing.ErrorCount + 1
+			pm.LastError = fmt.Sprintf("quality: %s", quality)
+			pm.LastErrorTime = pm.LastUpdateTime
+		}
 	}
 
 	mc.pointMetrics[pointID] = pm

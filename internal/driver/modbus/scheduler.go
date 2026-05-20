@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 // Scheduler 接口定义
@@ -30,13 +32,13 @@ type PointRuntime struct {
 
 // PointGroup 表示一组连续的点位及其地址信息
 type PointGroup struct {
-	RegType        model.RegisterType // 寄存器类型
-	StartOffset    uint16             // 起始地址
-	Count          uint16             // 数量
-	Points         []model.Point      // 该组中的所有点位
+	RegType     model.RegisterType // 寄存器类型
+	StartOffset uint16             // 起始地址
+	Count       uint16             // 数量
+	Points      []model.Point      // 该组中的所有点位
 	// 注意：CustomFuncCode 字段定义了但未实现，当前版本不支持自定义功能码
 	// 系统通过 RegType 自动确定标准功能码，此字段暂不参与实际通信
-	CustomFuncCode byte               // 自定义功能码（当RegType为RegCustom时使用）
+	CustomFuncCode byte // 自定义功能码（当RegType为RegCustom时使用）
 }
 
 // AddressInfo 用于存储点位的地址信息
@@ -134,7 +136,10 @@ func (s *PointScheduler) Read(ctx context.Context, points []model.Point) (map[st
 		return nil, err
 	}
 
-	log.Printf("Optimized reading %d points into %d groups", len(activePoints), len(groups))
+	zap.L().Debug("[Modbus] Starting read cycle",
+		zap.Int("totalPoints", len(points)),
+		zap.Int("activePoints", len(activePoints)),
+		zap.Int("groups", len(groups)))
 
 	// 3. Read groups
 	for i, group := range groups {
@@ -157,7 +162,13 @@ func (s *PointScheduler) Read(ctx context.Context, points []model.Point) (map[st
 			allSuccess = false
 		}
 		if err != nil {
-			log.Printf("Error reading group starting at offset %d: %v", group.StartOffset, err)
+			zap.L().Error("[Modbus] Group read FAILED",
+				zap.Int("groupIndex", i+1),
+				zap.Int("totalGroups", len(groups)),
+				zap.Uint16("offset", group.StartOffset),
+				zap.Uint16("count", group.Count),
+				zap.Error(err),
+				zap.Duration("duration", duration))
 			// Mark group failed
 			for _, p := range group.Points {
 				s.markPointFailed(p.ID, err)
@@ -172,6 +183,8 @@ func (s *PointScheduler) Read(ctx context.Context, points []model.Point) (map[st
 		}
 
 		// Process success (including partial success from fallback)
+		successCount := 0
+		failCount := 0
 		for id, val := range values {
 			quality := "Good"
 			var pointErr error
@@ -184,8 +197,10 @@ func (s *PointScheduler) Read(ctx context.Context, points []model.Point) (map[st
 				quality = "Bad"
 				s.markPointFailed(id, pointErr)
 				allSuccess = false
+				failCount++
 			} else {
 				s.markPointSuccess(id, now)
+				successCount++
 			}
 
 			result[id] = model.Value{
@@ -195,12 +210,35 @@ func (s *PointScheduler) Read(ctx context.Context, points []model.Point) (map[st
 				TS:      now,
 			}
 		}
+		zap.L().Info("[Modbus] Group completed",
+			zap.Int("groupIndex", i+1),
+			zap.Int("totalGroups", len(groups)),
+			zap.Int("success", successCount),
+			zap.Int("failed", failCount),
+			zap.Duration("duration", duration))
 	}
 
 	// Record cycle metrics
 	if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
 		mt.metricsRecorder.RecordCycle(mt.channelID, allSuccess)
 	}
+
+	// Summary log for the entire read cycle
+	totalPoints := len(result)
+	successPoints := 0
+	badPoints := 0
+	for _, v := range result {
+		if v.Quality == "Good" {
+			successPoints++
+		} else {
+			badPoints++
+		}
+	}
+	zap.L().Info("[Modbus] Read cycle completed",
+		zap.Int("total", totalPoints),
+		zap.Int("success", successPoints),
+		zap.Int("bad", badPoints),
+		zap.Float64("quality", float64(successPoints)/float64(totalPoints)*100))
 
 	return result, nil
 }
@@ -301,7 +339,9 @@ func (s *PointScheduler) markPointFailed(pointID string, err error) {
 			// Immediately mark as skipped for a very long time (e.g., 24 hours)
 			rt.State = "SKIPPED"
 			rt.CooldownUntil = time.Now().Add(24 * time.Hour)
-			log.Printf("Point %s marked as INVALID due to Illegal Data Address (Exception 2). Will retry in 24 hours.", pointID)
+			zap.L().Warn("Point marked as INVALID due to Illegal Data Address",
+				zap.String("pointID", pointID),
+				zap.Duration("cooldown", 24*time.Hour))
 			return
 		}
 
@@ -313,7 +353,9 @@ func (s *PointScheduler) markPointFailed(pointID string, err error) {
 			if s.addressMap != nil {
 				regType := rt.Point.RegisterType
 				_, offset, _ := s.decoder.ParseAddress(rt.Point.Address)
-				log.Printf("Point %s failed 10 times, triggering re-probe for block containing address %d", pointID, offset)
+				zap.L().Warn("Point failed 10 times, triggering re-probe",
+					zap.String("pointID", pointID),
+					zap.Uint16("address", offset))
 				// Trigger re-probe in a goroutine to avoid blocking
 				go func(slaveID uint8, regType model.RegisterType, addr uint16) {
 					// Probe a small range around the failing address
@@ -323,11 +365,16 @@ func (s *PointScheduler) markPointFailed(pointID string, err error) {
 			// Still mark as skipped for a short time to avoid immediate retry
 			rt.State = "SKIPPED"
 			rt.CooldownUntil = time.Now().Add(5 * time.Minute)
-			log.Printf("Point %s failed 10 times, triggering re-probe and skipping for 5 minutes", pointID)
+			zap.L().Warn("Point failed 10 times, triggering re-probe and skipping",
+				zap.String("pointID", pointID),
+				zap.Duration("cooldown", 5*time.Minute))
 		} else if rt.FailCount >= 3 {
 			rt.State = "SKIPPED"
 			rt.CooldownUntil = time.Now().Add(60 * time.Second)
-			log.Printf("Point %s skipped due to repeated failures (%d times) for 60s", pointID, rt.FailCount)
+			zap.L().Debug("Point skipped due to repeated failures",
+				zap.String("pointID", pointID),
+				zap.Int("failCount", rt.FailCount),
+				zap.Duration("cooldown", 60*time.Second))
 		}
 	}
 }
@@ -418,12 +465,19 @@ func (s *PointScheduler) groupPoints(points []model.Point) ([]PointGroup, error)
 		if addrMap != nil && len(infos) > 0 {
 			minAddr := infos[0].Offset
 			maxAddr := infos[len(infos)-1].Offset
-			log.Printf("Getting valid blocks for slave %d, regType %s, range %d-%d", slaveID, regType.String(), minAddr, maxAddr)
+			zap.L().Debug("Getting valid blocks",
+				zap.Uint8("slaveID", slaveID),
+				zap.String("regType", regType.String()),
+				zap.Uint16("minAddr", minAddr),
+				zap.Uint16("maxAddr", maxAddr))
 			addrMap.RecordAddressRange(slaveID, regType.String(), minAddr, maxAddr)
 			validBlocks = addrMap.GetValidBlocks(slaveID, regType.String(), minAddr, maxAddr)
-			log.Printf("Found %d valid blocks", len(validBlocks))
+			zap.L().Debug("Found valid blocks",
+				zap.Int("count", len(validBlocks)))
 			for _, block := range validBlocks {
-				log.Printf("Valid block: start=%d, end=%d", block.Start, block.End)
+				zap.L().Debug("Valid block details",
+					zap.Uint16("start", block.Start),
+					zap.Uint16("end", block.End))
 			}
 		}
 
@@ -479,6 +533,11 @@ func (s *PointScheduler) groupPoints(points []model.Point) ([]PointGroup, error)
 					}
 
 					if len(batchPoints) > 0 {
+						log.Printf("[Modbus] Created group in valid block: regType=%s, startOffset=%d, count=%d (covers %d-%d), points=%d",
+							regType.ShortString(), currentAddr, batchEnd-currentAddr+1, currentAddr, batchEnd, len(batchPoints))
+						for _, p := range batchPoints {
+							log.Printf("[Modbus]   - Point %s at address %s", p.ID, p.Address)
+						}
 						groups = append(groups, PointGroup{
 							RegType:     regType,
 							StartOffset: currentAddr,
@@ -543,6 +602,12 @@ func (s *PointScheduler) groupPoints(points []model.Point) ([]PointGroup, error)
 					}
 
 					if len(currentGroup.Points) > 0 {
+						log.Printf("[Modbus] Created group (no blocks): regType=%s, startOffset=%d, count=%d (covers %d-%d), points=%d",
+							regType.ShortString(), currentGroup.StartOffset, currentGroup.Count,
+							currentGroup.StartOffset, currentGroup.StartOffset+currentGroup.Count-1, len(currentGroup.Points))
+						for _, p := range currentGroup.Points {
+							log.Printf("[Modbus]   - Point %s at address %s", p.ID, p.Address)
+						}
 						groups = append(groups, currentGroup)
 					}
 
@@ -597,6 +662,12 @@ func (s *PointScheduler) groupPoints(points []model.Point) ([]PointGroup, error)
 				}
 
 				if len(currentGroup.Points) > 0 {
+					log.Printf("[Modbus] Created group (fallback): regType=%s, startOffset=%d, count=%d (covers %d-%d), points=%d",
+						regType.ShortString(), currentGroup.StartOffset, currentGroup.Count,
+						currentGroup.StartOffset, currentGroup.StartOffset+currentGroup.Count-1, len(currentGroup.Points))
+					for _, p := range currentGroup.Points {
+						log.Printf("[Modbus]   - Point %s at address %s", p.ID, p.Address)
+					}
 					groups = append(groups, currentGroup)
 				}
 
@@ -642,58 +713,107 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 	// 注意：point.FunctionCode 字段不参与实际通信，系统通过 RegisterType 自动推导功能码
 	// 如需使用非标功能码，请使用标准的Holding/Input寄存器类型
 	if group.RegType == model.RegCustom && group.CustomFuncCode > 0 {
-		log.Printf("Warning: Custom function code not fully supported yet, using Holding Register")
+		zap.L().Warn("Custom function code not fully supported yet, using Holding Register")
 		// 回退到标准Holding寄存器读取
 		group.RegType = model.RegHolding
 	}
 
 	// Batch read for registers
 	startTime := time.Now()
+	zap.L().Debug("[Modbus] Reading group",
+		zap.String("regType", group.RegType.ShortString()),
+		zap.Uint16("startOffset", group.StartOffset),
+		zap.Uint16("count", group.Count),
+		zap.Int("points", len(group.Points)))
+
 	bytes, err := s.transport.ReadRegisters(ctx, group.RegType.ShortString(), group.StartOffset, group.Count)
 	rtt := time.Since(startTime)
 	s.rttModel.Record(int(group.Count), rtt)
 
 	if err != nil {
+		zap.L().Error("[Modbus] Group read FAILED",
+			zap.String("regType", group.RegType.ShortString()),
+			zap.Uint16("startOffset", group.StartOffset),
+			zap.Uint16("count", group.Count),
+			zap.Error(err),
+			zap.Duration("duration", rtt))
 		// Performance optimization: If it's a timeout, skip per-point fallback to avoid long blocking.
 		// In industrial collection, a group timeout usually means the device or bus is busy/offline.
 		isTimeout := strings.Contains(strings.ToLower(err.Error()), "timeout")
 		if isTimeout {
-			log.Printf("Group read timed out for %s, skipping fallback", group.RegType)
+			zap.L().Warn("Group read timed out, skipping fallback to avoid blocking",
+				zap.String("regType", group.RegType.ShortString()),
+				zap.Uint16("offset", group.StartOffset),
+				zap.Uint16("count", group.Count))
 			for _, point := range group.Points {
 				result[point.ID] = err
+				// Record timeout in metrics collector
+				if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
+					mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, nil, nil, "Bad")
+				}
 			}
 			return result, nil // Return result with errors so they are marked Bad
 		}
 
 		// Fallback: try per-point reads to avoid whole-group failure due to illegal addresses
+		zap.L().Debug("[Modbus] Attempting per-point fallback",
+			zap.Int("points", len(group.Points)),
+			zap.Uint16("startOffset", group.StartOffset))
 		for _, point := range group.Points {
 			_, offset, _ := s.decoder.ParseAddress(point.Address)
 			regCount := s.decoder.GetRegisterCount(point.DataType)
 
+			zap.L().Debug("Fallback reading point",
+				zap.String("pointID", point.ID),
+				zap.String("address", point.Address),
+				zap.Uint16("offset", offset),
+				zap.Uint16("regCount", regCount))
 			b, perr := s.transport.ReadRegisters(ctx, group.RegType.ShortString(), offset, regCount)
 			if perr != nil || len(b) < int(regCount*2) {
 				// Mark as failed with error value; caller will convert to Bad quality
 				if perr != nil {
+					zap.L().Error("Point fallback read FAILED",
+						zap.String("pointID", point.ID),
+						zap.Error(perr))
 					result[point.ID] = perr
 				} else {
+					zap.L().Error("Point fallback read FAILED: length mismatch",
+						zap.String("pointID", point.ID),
+						zap.Int("expectedBytes", int(regCount*2)),
+						zap.Int("actualBytes", len(b)))
 					result[point.ID] = fmt.Errorf("read length mismatch")
 				}
 				// record debug info if transport supports metrics recorder
 				if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
-					mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, nil, nil, "Bad")
+					// Include partial data if available for debugging
+					rawData := b
+					if rawData == nil {
+						rawData = []byte{}
+					}
+					mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, rawData, nil, "Bad")
 				}
 				continue
 			}
 
 			val, quality, derr := s.decoder.Decode(point, b)
 			if derr != nil {
-				log.Printf("Error decoding point %s in fallback: %v", point.ID, derr)
+				zap.L().Error("Point fallback decode FAILED",
+					zap.String("pointID", point.ID),
+					zap.String("dataType", point.DataType),
+					zap.ByteString("rawBytes", b),
+					zap.Error(derr))
 				result[point.ID] = derr
 				if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
 					mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, append([]byte(nil), b...), nil, "Bad")
 				}
 				continue
 			}
+
+			// Debug logging for fallback success - reduce verbosity
+			// zap.L().Debug("Point fallback read SUCCESS",
+			// 	zap.String("pointID", point.ID),
+			// 	zap.Any("value", val),
+			// 	zap.String("quality", quality))
 
 			if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
 				mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, append([]byte(nil), b...), val, quality)
@@ -712,6 +832,12 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 		return nil, err
 	}
 
+	// Debug logging - reduce frequency to avoid performance impact
+	// zap.L().Debug("[Modbus] Group read SUCCESS",
+	// 	zap.Int("receivedBytes", len(bytes)),
+	// 	zap.Uint16("registers", group.Count),
+	// 	zap.Int("expectedBytes", int(group.Count)*2))
+
 	// Distribute data to points
 	for _, point := range group.Points {
 		_, offset, _ := s.decoder.ParseAddress(point.Address)
@@ -720,20 +846,55 @@ func (s *PointScheduler) readGroup(ctx context.Context, group PointGroup) (map[s
 		byteOffset := (offset - group.StartOffset) * 2
 		byteLength := regCount * 2
 
+		// Debug logging - only enabled when needed
+		// zap.L().Debug("Decoding point",
+		// 	zap.String("pointID", point.ID),
+		// 	zap.String("address", point.Address),
+		// 	zap.Uint16("protocolOffset", offset),
+		// 	zap.Int("byteOffset", int(byteOffset)),
+		// 	zap.Int("byteLength", int(byteLength)),
+		// 	zap.Int("totalBytes", len(bytes)))
+
 		if int(byteOffset+byteLength) > len(bytes) {
+			zap.L().Error("[Modbus] Point DECODE FAILED: byte range exceeds buffer",
+				zap.String("pointID", point.ID),
+				zap.Int("byteOffset", int(byteOffset)),
+				zap.Int("byteRangeEnd", int(byteOffset+byteLength)),
+				zap.Int("bufferSize", len(bytes)),
+				zap.String("possibleCause", "device returned fewer registers than requested, or address gap"))
+			result[point.ID] = fmt.Errorf("read length mismatch")
+			// record debug info with available data
+			if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
+				availableData := bytes
+				if availableData == nil {
+					availableData = []byte{}
+				}
+				mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, availableData, nil, "Bad")
+			}
 			continue
 		}
 
 		pointBytes := bytes[byteOffset : byteOffset+byteLength]
 		val, quality, err := s.decoder.Decode(point, pointBytes)
 		if err != nil {
-			log.Printf("Error decoding point %s: %v", point.ID, err)
+			zap.L().Error("[Modbus] Point DECODE FAILED",
+				zap.String("pointID", point.ID),
+				zap.String("dataType", point.DataType),
+				zap.ByteString("rawBytes", pointBytes),
+				zap.Error(err))
 			// record debug info if transport supports metrics recorder
 			if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
 				mt.metricsRecorder.RecordPointDebug(mt.channelID, point.ID, append([]byte(nil), pointBytes...), nil, "Bad")
 			}
 			continue
 		}
+
+		// Debug logging - only output on failure or when debugging
+		// zap.L().Debug("Point DECODE SUCCESS",
+		// 	zap.String("pointID", point.ID),
+		// 	zap.Any("value", val),
+		// 	zap.String("quality", quality),
+		// 	zap.ByteString("rawBytes", pointBytes))
 
 		// record successful decode
 		if mt, ok := s.transport.(*ModbusTransport); ok && mt.metricsRecorder != nil {
