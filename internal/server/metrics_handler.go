@@ -165,14 +165,26 @@ func (s *Server) getPointDebug(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "point id is required"})
 	}
 
-	// Get device ID from query parameter or try to find it
+	// Get device ID from query parameter, or auto-find it
 	deviceID := c.Query("deviceId")
+	
+	// If deviceId not provided, try to find it by scanning all shadow devices
+	sc := shadow.GetGlobalShadowCore()
+	if sc != nil && deviceID == "" {
+		allDevices := sc.GetAllShadowDevices()
+		for _, dev := range allDevices {
+			if _, exists := dev.Points[pointID]; exists {
+				deviceID = dev.PhysicalDeviceID
+				break
+			}
+		}
+	}
+	
 	if deviceID == "" {
-		return c.Status(400).JSON(fiber.Map{"error": "deviceId is required"})
+		return c.Status(404).JSON(fiber.Map{"error": "point not found in any device"})
 	}
 
 	// Try to get from Shadow Core first
-	sc := shadow.GetGlobalShadowCore()
 	if sc != nil {
 		shadowDeviceID := fmt.Sprintf("shadow-%s", deviceID)
 		shadowDev, err := sc.GetShadowDevice(shadowDeviceID)
