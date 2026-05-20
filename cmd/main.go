@@ -83,6 +83,8 @@ func main() {
 	var shadowIngress *shadow.ShadowIngress
 	if store != nil {
 		sc := shadow.NewShadowCore(store)
+		// Set as global instance for API access (e.g., metrics_handler.go)
+		shadow.SetGlobalShadowCore(sc)
 		sc.Start()
 		defer sc.Stop()
 		zap.L().Info("ShadowCore initialized successfully")
