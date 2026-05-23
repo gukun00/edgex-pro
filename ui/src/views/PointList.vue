@@ -73,7 +73,7 @@
           <div class="left-title">POINT LIST</div>
         </div>
         <a-table :columns="tableColumns" :data="filteredPoints" :row-selection="rowSelection" row-key="id"
-          class="industrial-table-fluid" :bordered="{ wrapper: true, cell: true }">
+          class="industrial-table-fluid" :bordered="{ wrapper: true, cell: true }" :scroll="{ x: 1200, y: 'calc(100vh - 380px)' }">
           <template #value="{ record }">
             <a-tooltip :content="`${formatValue(record.value)} ${record.unit || ''} - ${getRegisterHint(record)}`">
               <div @click="showFullValue(record)" class="value-cell cursor-pointer block truncate">

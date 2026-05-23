@@ -37,6 +37,9 @@ type ShadowCore struct {
 	walOffset uint64
 	walStore  *storage.Storage
 
+	// ✅ 新增: WAL 启用开关(默认 true,可配置为 false 使用纯内存模式)
+	walEnabled bool
+
 	subscribers []ShadowSubscriber
 	subMu       sync.RWMutex
 
@@ -50,16 +53,27 @@ type ShadowCore struct {
 
 // NewShadowCore creates a new ShadowCore instance
 func NewShadowCore(store *storage.Storage) *ShadowCore {
+	return NewShadowCoreWithConfig(store, true) // 默认启用 WAL
+}
+
+// NewShadowCoreWithConfig creates a ShadowCore with custom configuration
+func NewShadowCoreWithConfig(store *storage.Storage, enableWAL bool) *ShadowCore {
 	sc := &ShadowCore{
 		realShadows:    make(map[string]*model.ShadowDevice),
 		virtualShadows: make(map[string]*model.VirtualDevice),
 		walStore:       store,
+		walEnabled:     enableWAL, // ✅ 配置 WAL 是否启用
 		subscribers:    make([]ShadowSubscriber, 0),
 		optimizer:      NewShadowDeviceOptimizer(),
 		stopChan:       make(chan struct{}),
 	}
 
-	sc.recoverFromWAL()
+	// ✅ 仅在启用 WAL 时才恢复
+	if sc.walEnabled && sc.walStore != nil {
+		sc.recoverFromWAL()
+	} else {
+		log.Println("[ShadowCore] Started in pure memory mode (WAL disabled)")
+	}
 
 	return sc
 }
@@ -93,30 +107,34 @@ func (sc *ShadowCore) Stop() {
 
 // recoverFromWAL recovers shadow device state from WAL records
 func (sc *ShadowCore) recoverFromWAL() {
-	if sc.walStore == nil {
+	if !sc.walEnabled || sc.walStore == nil {
 		return
 	}
 
 	startTime := time.Now()
 
-	var records []model.WALRecord
+	// ✅ 优化: 流式处理,边读取边应用,避免中间存储
+	var recordCount int
 	sc.walStore.LoadAll(WALBucket, func(k, v []byte) error {
 		var record model.WALRecord
-		if err := json.Unmarshal(v, &record); err == nil {
-			records = append(records, record)
+		if err := json.Unmarshal(v, &record); err != nil {
+			return nil // 跳过损坏记录
 		}
-		return nil
-	})
 
-	for _, record := range records {
+		// 立即应用,无需等待全部加载完成
 		sc.applyWALRecord(record)
+
+		// 更新 offset
 		if record.Offset >= sc.walOffset {
 			sc.walOffset = record.Offset + 1
 		}
-	}
+
+		recordCount++
+		return nil
+	})
 
 	elapsed := time.Since(startTime)
-	log.Printf("[ShadowCore] Recovered %d WAL records in %v", len(records), elapsed)
+	log.Printf("[ShadowCore] Recovered %d WAL records in %v", recordCount, elapsed)
 }
 
 // applyWALRecord applies a single WAL record to memory state
@@ -154,7 +172,8 @@ func (sc *ShadowCore) walCompactionLoop() {
 
 // compactWAL creates snapshot records for current state
 func (sc *ShadowCore) compactWAL() {
-	if sc.walStore == nil {
+	// ✅ 如果禁用 WAL,跳过压缩
+	if !sc.walEnabled || sc.walStore == nil {
 		return
 	}
 
@@ -300,7 +319,8 @@ func (sc *ShadowCore) WriteShadowPoint(req model.ShadowWriteRequest) (*model.Sha
 
 // appendWAL appends a record to the Write-Ahead Log
 func (sc *ShadowCore) appendWAL(eventType string, payload interface{}) error {
-	if sc.walStore == nil {
+	// ✅ 如果禁用 WAL,直接返回成功(纯内存模式)
+	if !sc.walEnabled || sc.walStore == nil {
 		return nil
 	}
 
@@ -549,14 +569,14 @@ func (sc *ShadowCore) UpdateShadowPointDebug(shadowDeviceID, pointID string, raw
 
 	// Update point with debug info
 	updatedPoint := model.ShadowPoint{
-		Value:          parsedValue,
-		Quality:        quality,
-		Timestamp:      time.Now(),
-		Version:        device.Version,
-		RawValue:       append([]byte(nil), rawValue...), // Copy to avoid mutation
-		ErrorCount:     existingPoint.ErrorCount,
-		LastError:      existingPoint.LastError,
-		LastErrorTime:  existingPoint.LastErrorTime,
+		Value:         parsedValue,
+		Quality:       quality,
+		Timestamp:     time.Now(),
+		Version:       device.Version,
+		RawValue:      append([]byte(nil), rawValue...), // Copy to avoid mutation
+		ErrorCount:    existingPoint.ErrorCount,
+		LastError:     existingPoint.LastError,
+		LastErrorTime: existingPoint.LastErrorTime,
 	}
 
 	// Update error tracking if quality is Bad

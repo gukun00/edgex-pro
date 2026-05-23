@@ -6,8 +6,9 @@ import (
 	"edge-gateway/internal/core/shadow"
 	"edge-gateway/internal/model"
 	"edge-gateway/internal/storage"
-	"fmt"
 	"sync"
+
+	"go.uber.org/zap"
 )
 
 // DataPipeline handles the flow of collected data
@@ -118,17 +119,6 @@ func (dp *DataPipeline) drainAndProcess() {
 
 // process handles a single value through the pipeline
 func (dp *DataPipeline) process(val model.Value) {
-	// Debug log for hr101
-	if val.PointID == "hr101" {
-		fmt.Printf("[Pipeline DEBUG] ========== Processing hr101 ==========\n")
-		fmt.Printf("[Pipeline DEBUG] DeviceID=%s, ChannelID=%s, Value=%v, Quality=%s, TS=%v\n",
-			val.DeviceID, val.ChannelID, val.Value, val.Quality, val.TS)
-		fmt.Printf("[Pipeline DEBUG] ShadowIngress is %v\n", dp.shadowIngress != nil)
-		if dp.shadowIngress != nil {
-			fmt.Printf("[Pipeline DEBUG] ShadowIngress buffer size: %d\n", dp.shadowIngress.GetBufferSize())
-		}
-	}
-
 	dp.mu.Lock()
 	handlers := make([]func(model.Value), len(dp.handlers))
 	copy(handlers, dp.handlers)
@@ -140,18 +130,12 @@ func (dp *DataPipeline) process(val model.Value) {
 		if err := shadowIngress.Ingest(val); err != nil {
 			// Log error but continue processing
 			// Shadow device is an enhancement, not critical path
-			if val.PointID == "hr101" {
-				fmt.Printf("[Pipeline DEBUG] ❌ Failed to push hr101 to ShadowIngress: %v\n", err)
-			}
+			zap.L().Warn("Failed to ingest value into shadow", zap.String("pointID", val.PointID), zap.Error(err))
 		} else {
-			if val.PointID == "hr101" {
-				fmt.Printf("[Pipeline DEBUG] ✅ Successfully pushed hr101 to ShadowIngress\n")
-			}
+			zap.L().Debug("Ingested value into shadow device", zap.String("pointID", val.PointID))
 		}
 	} else {
-		if val.PointID == "hr101" {
-			fmt.Printf("[Pipeline DEBUG] ❌ ShadowIngress is nil for hr101!\n")
-		}
+		zap.L().Debug("Processed value", zap.String("pointID", val.PointID))
 	}
 
 	// Save to storage (if enabled)
@@ -159,18 +143,12 @@ func (dp *DataPipeline) process(val model.Value) {
 		if err := dp.storage.SaveValue(val); err != nil {
 			// Log error but continue processing
 			// Storage is important but should not block pipeline
-			if val.PointID == "hr101" {
-				fmt.Printf("[Pipeline DEBUG] Failed to save hr101 to storage: %v\n", err)
-			}
+			zap.L().Error("Failed to save value to storage", zap.String("pointID", val.PointID), zap.Error(err))
 		} else {
-			if val.PointID == "hr101" {
-				fmt.Printf("[Pipeline DEBUG] ✅ Saved hr101 to boltdb (values bucket)\n")
-			}
+			zap.L().Debug("Saved value to storage", zap.String("pointID", val.PointID))
 		}
 	} else {
-		if val.PointID == "hr101" {
-			fmt.Printf("[Pipeline DEBUG]  Storage is nil for hr101!\n")
-		}
+		zap.L().Debug("Processed value (no storage)", zap.String("pointID", val.PointID))
 	}
 
 	// Save to storage (if enabled)

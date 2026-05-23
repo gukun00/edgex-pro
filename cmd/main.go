@@ -34,6 +34,8 @@ import (
 func main() {
 	// Parse command line flags
 	confDir := flag.String("conf", "conf", "Configuration directory")
+	// 默认关闭 WAL 模式，如果参数传入 -disable-wal 参数，则根据命令行参数决定
+	disableWAL := flag.Bool("disable-wal", true, "Disable ShadowCore WAL persistence (use pure memory mode)")
 	flag.Parse()
 
 	// Load configuration from files
@@ -82,12 +84,18 @@ func main() {
 	// Init Shadow Core and Shadow Ingress for real-time device state caching
 	var shadowIngress *shadow.ShadowIngress
 	if store != nil {
-		sc := shadow.NewShadowCore(store)
+		// ✅ 根据命令行参数决定是否启用 WAL
+		sc := shadow.NewShadowCoreWithConfig(store, !*disableWAL)
 		// Set as global instance for API access (e.g., metrics_handler.go)
 		shadow.SetGlobalShadowCore(sc)
 		sc.Start()
 		defer sc.Stop()
-		zap.L().Info("ShadowCore initialized successfully")
+
+		if *disableWAL {
+			zap.L().Info("ShadowCore initialized in PURE MEMORY mode (WAL disabled) - Startup is instant!")
+		} else {
+			zap.L().Info("ShadowCore initialized successfully with WAL persistence")
+		}
 
 		// Create ShadowIngress with buffer size 100 and flush interval 500ms
 		shadowIngress = shadow.NewShadowIngress(sc, 100, 500*time.Millisecond)

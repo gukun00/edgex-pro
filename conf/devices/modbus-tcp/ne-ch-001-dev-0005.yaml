@@ -1,0 +1,8 @@
+id: ne-ch-001-dev-0005
+name: 逆变器-1-5
+enable: true
+interval: 2s
+config:
+    address: 192.168.1.1:507
+    slave_id: 5
+points: []

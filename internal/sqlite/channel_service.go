@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"edge-gateway/internal/model"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -103,8 +104,64 @@ func (s *ChannelService) CreateChannel(ctx context.Context, channel *model.Chann
 			row.FailCount, row.SuccessCount, row.LastFailTime, row.NextRetryTime,
 			row.State, time.Now().Format("2006-01-02 15:04:05"), row.UpdateTime,
 		)
+		if err != nil {
+			return fmt.Errorf("插入通道失败: %w", err)
+		}
 
-		return err
+		// 插入设备记录
+		for _, device := range channel.Devices {
+			// 序列化设备配置为 JSON
+			var configJSON string
+			if device.Config != nil {
+				configBytes, err := json.Marshal(device.Config)
+				if err != nil {
+					return fmt.Errorf("序列化设备配置失败: %w", err)
+				}
+				configJSON = string(configBytes)
+			}
+
+			deviceQuery := `INSERT INTO devices (id, channel_id, name, enable, interval, config, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+			_, err := tx.ExecContext(ctx, deviceQuery,
+				device.ID, channel.ID, device.Name, device.Enable,
+				int64(time.Duration(device.Interval).Milliseconds()), configJSON,
+				time.Now().Format("2006-01-02 15:04:05"),
+				time.Now().Format("2006-01-02 15:04:05"),
+			)
+			if err != nil {
+				return fmt.Errorf("插入设备失败: %w", err)
+			}
+
+			// 插入点位
+			for _, point := range device.Points {
+				pointQuery := `INSERT INTO points (id, device_id, channel_id, name, address, data_type, readwrite, unit, scale, offset, group_name, report_mode, threshold_high, threshold_low, function_code, register_type, format, word_order, read_formula, write_formula, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				_, err := tx.ExecContext(ctx, pointQuery,
+					point.ID, device.ID, channel.ID, point.Name, point.Address,
+					point.DataType, point.ReadWrite, point.Unit, point.Scale, point.Offset,
+					point.Group, point.ReportMode,
+					func() float64 {
+						if point.Threshold != nil {
+							return point.Threshold.High
+						}
+						return 0
+					}(),
+					func() float64 {
+						if point.Threshold != nil {
+							return point.Threshold.Low
+						}
+						return 0
+					}(),
+					point.FunctionCode, point.RegisterType.String(), // 转换为字符串
+					point.Format, point.WordOrder, point.ReadFormula, point.WriteFormula,
+					time.Now().Format("2006-01-02 15:04:05"),
+					time.Now().Format("2006-01-02 15:04:05"),
+				)
+				if err != nil {
+					return fmt.Errorf("插入点位失败: %w", err)
+				}
+			}
+		}
+
+		return nil
 	})
 }
 
@@ -129,11 +186,21 @@ func (s *ChannelService) UpdateChannel(ctx context.Context, channel *model.Chann
 
 		// 3. 插入新的设备记录和点位
 		for _, device := range channel.Devices {
+			// 序列化设备配置为 JSON
+			var configJSON string
+			if device.Config != nil {
+				configBytes, err := json.Marshal(device.Config)
+				if err != nil {
+					return fmt.Errorf("序列化设备配置失败: %w", err)
+				}
+				configJSON = string(configBytes)
+			}
+
 			// 插入设备
 			deviceQuery := `INSERT INTO devices (id, channel_id, name, enable, interval, config, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 			_, err := tx.ExecContext(ctx, deviceQuery,
 				device.ID, channel.ID, device.Name, device.Enable,
-				device.Interval, device.Config,
+				int64(time.Duration(device.Interval).Milliseconds()), configJSON,
 				time.Now().Format("2006-01-02 15:04:05"),
 				time.Now().Format("2006-01-02 15:04:05"),
 			)
@@ -143,14 +210,24 @@ func (s *ChannelService) UpdateChannel(ctx context.Context, channel *model.Chann
 
 			// 插入点位
 			for _, point := range device.Points {
-				pointQuery := `INSERT INTO points (id, device_id, channel_id, name, address, data_type, read_write, unit, scale, offset, group_name, report_mode, threshold_high, threshold_low, function_code, register_type, format, word_order, read_formula, write_formula, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				pointQuery := `INSERT INTO points (id, device_id, channel_id, name, address, data_type, readwrite, unit, scale, offset, group_name, report_mode, threshold_high, threshold_low, function_code, register_type, format, word_order, read_formula, write_formula, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 				_, err := tx.ExecContext(ctx, pointQuery,
 					point.ID, device.ID, channel.ID, point.Name, point.Address,
 					point.DataType, point.ReadWrite, point.Unit, point.Scale, point.Offset,
 					point.Group, point.ReportMode,
-					func() float64 { if point.Threshold != nil { return point.Threshold.High }; return 0 }(),
-					func() float64 { if point.Threshold != nil { return point.Threshold.Low }; return 0 }(),
-					point.FunctionCode, point.RegisterType,
+					func() float64 {
+						if point.Threshold != nil {
+							return point.Threshold.High
+						}
+						return 0
+					}(),
+					func() float64 {
+						if point.Threshold != nil {
+							return point.Threshold.Low
+						}
+						return 0
+					}(),
+					point.FunctionCode, point.RegisterType.String(), // 转换为字符串
 					point.Format, point.WordOrder, point.ReadFormula, point.WriteFormula,
 					time.Now().Format("2006-01-02 15:04:05"),
 					time.Now().Format("2006-01-02 15:04:05"),
@@ -229,25 +306,21 @@ func (s *ChannelService) DeleteChannel(ctx context.Context, channelID string) er
 	}
 
 	return manager.ExecuteInTransaction(ctx, func(tx *sql.Tx) error {
-		devices, err := s.deviceRepo.GetByChannelID(ctx, channelID)
-		if err != nil {
-			return err
+		// 1. 直接删除该通道下所有设备的点位（不先查询）
+		deletePointsQuery := `DELETE FROM points WHERE device_id IN (SELECT id FROM devices WHERE channel_id=?)`
+		if _, err := tx.ExecContext(ctx, deletePointsQuery, channelID); err != nil {
+			return fmt.Errorf("删除点位失败: %w", err)
 		}
 
-		for _, device := range devices {
-			deleteQuery := `DELETE FROM points WHERE device_id=?`
-			if _, err := tx.ExecContext(ctx, deleteQuery, device.ID); err != nil {
-				return fmt.Errorf("删除点位失败: %w", err)
-			}
-
-			deleteQuery = `DELETE FROM devices WHERE id=?`
-			if _, err := tx.ExecContext(ctx, deleteQuery, device.ID); err != nil {
-				return fmt.Errorf("删除设备失败: %w", err)
-			}
+		// 2. 删除该通道下的所有设备
+		deleteDevicesQuery := `DELETE FROM devices WHERE channel_id=?`
+		if _, err := tx.ExecContext(ctx, deleteDevicesQuery, channelID); err != nil {
+			return fmt.Errorf("删除设备失败: %w", err)
 		}
 
-		deleteQuery := `DELETE FROM channels WHERE id=?`
-		if _, err := tx.ExecContext(ctx, deleteQuery, channelID); err != nil {
+		// 3. 删除通道本身
+		deleteChannelQuery := `DELETE FROM channels WHERE id=?`
+		if _, err := tx.ExecContext(ctx, deleteChannelQuery, channelID); err != nil {
 			return fmt.Errorf("删除通道失败: %w", err)
 		}
 

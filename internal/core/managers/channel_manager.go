@@ -433,13 +433,19 @@ func (cm *ChannelManager) AddChannel(ch *model.Channel) error {
 			zap.L().Debug("Channel already exists in database, updating",
 				zap.String("channel", ch.Name),
 				zap.String("channel_id", ch.ID))
-			if err := cm.channelService.UpdateChannel(cm.ctx, ch); err != nil {
+			cm.mu.Unlock() // 临时释放锁，避免死锁
+			err = cm.channelService.UpdateChannel(cm.ctx, ch)
+			cm.mu.Lock()
+			if err != nil {
 				zap.L().Error("Failed to update channel in database", zap.String("channel", ch.Name), zap.Error(err))
 				return fmt.Errorf("failed to update channel: %w", err)
 			}
 		} else {
 			// 通道不存在，创建新通道
-			if err := cm.channelService.CreateChannel(cm.ctx, ch); err != nil {
+			cm.mu.Unlock() // 临时释放锁，避免死锁
+			err = cm.channelService.CreateChannel(cm.ctx, ch)
+			cm.mu.Lock()
+			if err != nil {
 				zap.L().Error("Failed to save channel to database", zap.String("channel", ch.Name), zap.Error(err))
 				return fmt.Errorf("failed to persist channel: %w", err)
 			}
@@ -558,31 +564,33 @@ func (cm *ChannelManager) UpdateChannel(ch *model.Channel) error {
 
 // RemoveChannel 删除采集通道
 func (cm *ChannelManager) RemoveChannel(channelID string) error {
-	// 1. Stop channel
+	// 1. Stop channel (if running in memory)
 	cm.StopChannel(channelID)
 
 	cm.mu.Lock()
 	defer cm.mu.Unlock()
 
-	if _, exists := cm.channels[channelID]; !exists {
-		return fmt.Errorf("channel not found")
-	}
-
-	// Persist to SQLite first (ensure data safety before updating cache)
+	// 2. 从数据库删除（不先查询，直接删除）
 	if cm.channelService != nil {
-		if err := cm.channelService.DeleteChannel(cm.ctx, channelID); err != nil {
+		err := cm.channelService.DeleteChannel(cm.ctx, channelID)
+		if err != nil {
+			// 如果删除失败，记录错误但仍继续清理内存
 			zap.L().Error("Failed to delete channel from database", zap.String("channel_id", channelID), zap.Error(err))
-			return fmt.Errorf("failed to delete channel: %w", err)
+			// 不返回错误，因为可能是通道不存在，我们仍需要清理内存
+		} else {
+			zap.L().Info("Channel deleted from database", zap.String("channel_id", channelID))
 		}
 	}
 
-	// Update memory cache after successful persistence
-	delete(cm.channels, channelID)
-	delete(cm.drivers, channelID)
-	delete(cm.driverMus, channelID)
-	delete(cm.channelRuntime, channelID) // 清理通道运行时状态
+	// 3. 从内存缓存中删除（如果存在）
+	if _, exists := cm.channels[channelID]; exists {
+		delete(cm.channels, channelID)
+		delete(cm.drivers, channelID)
+		delete(cm.driverMus, channelID)
+		delete(cm.channelRuntime, channelID) // 清理通道运行时状态
+		zap.L().Info("Channel removed from memory", zap.String("channel_id", channelID))
+	}
 
-	zap.L().Info("Channel removed", zap.String("channel_id", channelID))
 	return nil
 }
 
@@ -1943,7 +1951,7 @@ func (cm *ChannelManager) AddDevice(channelID string, dev *model.Device) error {
 		}
 	}
 
-	return cm.saveChannels()
+	return nil
 }
 
 // saveDeviceToFile 保存设备配置到文件

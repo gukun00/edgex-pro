@@ -396,19 +396,7 @@ func (dc *DeviceCollector) CollectDevice(dev *model.Device, d drv.Driver, ch *mo
 			TagUnit: point.Unit, // 测点单位
 			TagInfo: tagInfo,    // 测点额外信息（JSON格式）
 		}
-		// 推入数据管道，驱动存储与 WebSocket 广播
-		if result.PointID == "hr101" || result.PointID == "hr_101" {
-			zap.L().Info("[DEBUG] About to push hr101 to pipeline",
-				zap.String("device_id", dev.ID),
-				zap.String("channel_id", ch.ID),
-				zap.Any("value", result.Value),
-				zap.String("quality", result.Quality))
-		}
 		config.PipelinePushFn(val)
-		if result.PointID == "hr101" || result.PointID == "hr_101" {
-			zap.L().Info("[DEBUG] Successfully pushed hr101 to pipeline")
-		}
-
 		// 统计成功/失败
 		if result.Quality == "Good" {
 			successCount++

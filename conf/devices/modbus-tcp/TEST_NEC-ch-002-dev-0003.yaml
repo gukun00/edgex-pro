@@ -1,0 +1,8 @@
+id: TEST_NEC-ch-002-dev-0003
+name: TEST_NEC-逆变器-2-3
+enable: true
+interval: 2s
+config:
+    address: 127.0.0.1:502
+    slave_id: 1
+points: []

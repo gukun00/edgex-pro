@@ -1,0 +1,13 @@
+id: ""
+name: ""
+enable: true
+interval: 1s
+config:
+    slave_id: 1
+    start_address: 0
+storage:
+    enable: false
+    strategy: interval
+    interval: 1
+    max_records: 1000
+points: []
